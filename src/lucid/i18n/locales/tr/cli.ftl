@@ -6,6 +6,7 @@ cli-version = lucid { $version }
 # Alt komut özetleri
 cli-cmd-run = Overlay'i başlat (komut verilmezse varsayılan).
 cli-cmd-exec = Yürüt görevini başsız çalıştır ve ilerlemeyi yayına ver.
+cli-cmd-timings = Kayıtlı bir çalışmanın her adımında sürenin nereye gittiğini göster.
 cli-cmd-teach = Öğret iş akışlarını yönet (kaydet, listele, göster, oynat, sil).
 cli-cmd-schedule = Zamanlanmış görevleri yönet (cron, tek seferlik, her N).
 cli-cmd-memory = Uzun süreli hafızayı incele veya temizle.

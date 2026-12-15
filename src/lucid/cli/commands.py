@@ -18,6 +18,7 @@ from lucid import i18n
 def register(app: typer.Typer) -> None:
     _register_setup(app)
     _register_exec(app)
+    _register_timings(app)
     _register_run(app)
     _register_replay(app)
     _register_workflows(app)
@@ -143,6 +144,49 @@ def _register_exec(app: typer.Typer) -> None:
             dry_run=dry_run,
         )
         raise typer.Exit(run_headless(options))
+
+
+# --------------------------------------------------------------------------- #
+# timings
+# --------------------------------------------------------------------------- #
+
+
+def _register_timings(app: typer.Typer) -> None:
+    @app.command("timings", help=i18n._("cli-cmd-timings"))
+    def timings_cmd(
+        session: str = typer.Argument(
+            "", help="Session folder name or part of it. Empty = the latest run."
+        ),
+        list_sessions: bool = typer.Option(False, "--list", help="List recorded sessions."),
+        json_output: bool = typer.Option(False, "--json", help="Emit machine-readable output."),
+    ) -> None:
+        import json as json_mod
+
+        from lucid.config.settings import get_settings
+        from lucid.journal import iter_sessions
+        from lucid.journal.timings import as_json, find_session, render, summarise
+
+        journals_dir = get_settings().journals_dir
+        if list_sessions:
+            names = [path.name for path in iter_sessions(journals_dir)]
+            if json_output:
+                typer.echo(json_mod.dumps({"sessions": names}))
+            else:
+                typer.echo("\n".join(names) if names else "No recorded sessions yet.")
+            return
+
+        found = find_session(journals_dir, session or None)
+        if found is None:
+            typer.echo(
+                f"{i18n._('cli-error-prefix')} no recorded session"
+                + (f" matching {session!r}" if session else "")
+            )
+            raise typer.Exit(2)
+        summary = summarise(found)
+        if json_output:
+            typer.echo(json_mod.dumps(as_json(summary), indent=2))
+        else:
+            typer.echo(render(summary))
 
 
 # --------------------------------------------------------------------------- #

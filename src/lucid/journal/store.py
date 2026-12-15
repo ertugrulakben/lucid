@@ -116,6 +116,7 @@ class StepJournal:
         after_image: Image.Image | None,
         outcome: str,
         monitor_index: int = 0,
+        timings: dict[str, float] | None = None,
     ) -> StepRecord:
         """Persist one step. Thread-safe: serialised by an internal lock."""
         with self._lock:
@@ -144,6 +145,7 @@ class StepJournal:
                 after_thumb=after_name,
                 monitor_index=int(monitor_index),
                 coord=_pick_coord(params or {}),
+                timings={key: float(value) for key, value in (timings or {}).items()},
             )
             line = record.model_dump_json()
             with self._index_path.open("a", encoding="utf-8") as fh:

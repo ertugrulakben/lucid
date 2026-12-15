@@ -25,6 +25,12 @@ class StepRecord(BaseModel):
     after_thumb: str | None = None
     monitor_index: int = 0
     coord: tuple[int, int] | None = None
+    # Where the step's wall-clock time went, in milliseconds: ``model_ms``
+    # (waiting for the model's turn; charged to the turn's first action),
+    # ``safety_ms`` (safety check and any confirmation), ``action_ms`` (the
+    # action itself) and ``observe_ms`` (settle pause and fresh capture).
+    # Empty for steps recorded before 0.7.0.
+    timings: dict[str, float] = Field(default_factory=dict)
 
     def outcome_one_line(self, max_chars: int = 120) -> str:
         first = (self.outcome or "").strip().splitlines()[:1]

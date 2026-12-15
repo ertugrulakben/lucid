@@ -6,6 +6,7 @@ cli-version = lucid { $version }
 # Subcommand summaries
 cli-cmd-run = Launch the overlay daemon (default if no command given).
 cli-cmd-exec = Run an Execute task headless and stream progress.
+cli-cmd-timings = Show where each step of a recorded run spent its time.
 cli-cmd-teach = Manage Teach-mode workflows (record, list, show, run, delete).
 cli-cmd-schedule = Manage scheduled tasks (cron, one-shot, every-N).
 cli-cmd-memory = Inspect or prune long-term memory.

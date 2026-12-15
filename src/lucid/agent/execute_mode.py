@@ -375,6 +375,7 @@ class ExecuteMode:
             _prune_old_images(messages, keep_last=2)
 
             narration_buffer = ""
+            turn_started = time.perf_counter()
             for event in self.provider.stream(
                 messages,
                 system=self._system_prompt(),
@@ -417,6 +418,10 @@ class ExecuteMode:
             if narration_buffer.strip():
                 yield _emit_thought(narration_buffer.strip())
                 narration_buffer = ""
+            # Time spent waiting for the model this turn. It is charged to the
+            # first action of the turn; further actions of the same turn cost
+            # no extra model time.
+            turn_model_ms = (time.perf_counter() - turn_started) * 1000.0
 
             if assistant_blocks:
                 messages.append(Message(role="assistant", content=_merge_text(assistant_blocks)))
@@ -471,6 +476,7 @@ class ExecuteMode:
                 # can show a true visual before/after pair, not just the focus diff.
                 journal_before_image = snapshot.image if self._journal is not None else None
 
+                step_started = time.perf_counter()
                 decision = self.safety.evaluate(action)
                 if decision.requires_confirm:
                     user_answer = self.safety.ask_user(action, decision.reason)
@@ -496,13 +502,16 @@ class ExecuteMode:
                         )
                         continue
                     yield f"\n[approved by user] {decision.reason}\n"
+                safety_ms = (time.perf_counter() - step_started) * 1000.0
 
                 # Snapshot screen state BEFORE action so we can diff afterward.
                 before = state_snapshot()
                 budget.register(action.action, action.params)
 
                 # Per-action timeout — guard against a hung tool invocation.
+                action_started = time.perf_counter()
                 result_text = self._run_action_with_timeout(action, step_timeout)
+                action_ms = (time.perf_counter() - action_started) * 1000.0
 
                 after = state_snapshot()
                 delta = state_diff(before, after)
@@ -532,6 +541,18 @@ class ExecuteMode:
                         captcha_note = self._captcha.solve(detection)
                         annotated += f"\n[captcha] {captcha_note}"
                         captcha_hit = captcha_note
+
+                # Where the step's time went. "observe" is everything around
+                # the action itself: state fingerprints, the settle pause, the
+                # fresh capture and the captcha check.
+                step_ms = (time.perf_counter() - step_started) * 1000.0
+                timings = {
+                    "model_ms": round(turn_model_ms, 1),
+                    "safety_ms": round(safety_ms, 1),
+                    "action_ms": round(action_ms, 1),
+                    "observe_ms": round(max(0.0, step_ms - safety_ms - action_ms), 1),
+                }
+                turn_model_ms = 0.0
 
                 tool_results.append(
                     self.provider.tool_result_block(
@@ -564,6 +585,7 @@ class ExecuteMode:
                             after_image=new_snapshot.image,
                             outcome=result_text,
                             monitor_index=new_snapshot.monitor_index,
+                            timings=timings,
                         )
                         yield (
                             "\n[step] "
