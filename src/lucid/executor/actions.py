@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 import time
 from typing import Any
 
 from lucid.clipboard import copy_private
 from lucid.config.settings import Settings
+from lucid.known_apps import launch_target, resolve_app
 from lucid.llm.schemas import ActionBlock
 from lucid.privacy import redact_params
 
@@ -101,6 +103,8 @@ class Actions:
                 return self._run_shell(params)
             if name == "focus_monitor":
                 return self._focus_monitor(params)
+            if name == "open_app":
+                return self._open_app(params)
             return f"unsupported action: {name}"
         except Exception as exc:
             log.exception("action %s failed", name)
@@ -284,6 +288,31 @@ class Actions:
             return f"focus failed: {exc}"
         time.sleep(0.2)
         return f"focused: {match['title']}"
+
+    def _open_app(self, params: dict[str, Any]) -> str:
+        """Open an application or a known folder by name.
+
+        The name must be in ``lucid.known_apps.BUILTIN_APPS`` or in the
+        user's ``apps`` setting; anything else is refused. The target goes to
+        the Windows shell with no arguments, a program by its full path.
+        """
+        name = str(params.get("app") or params.get("name") or "").strip()
+        if not name:
+            return "error: no app name"
+        resolved = resolve_app(name, self.settings.apps)
+        if resolved is None:
+            return f"error: unknown app {name!r} (not in the built-in list or the apps setting)"
+        label, target = resolved
+        if sys.platform != "win32":
+            return "error: open_app requires Windows"
+        located = launch_target(target)
+        if located is None:
+            return f"error: could not find {label} on this computer"
+        try:
+            os.startfile(located)
+        except OSError as exc:
+            return f"error: could not open {label}: {exc}"
+        return f"opened {label} (its window can take a moment to appear)"
 
     def _click_element(self, params: dict[str, Any]) -> str:
         """Click a UI element by its accessibility name (pixel-free).

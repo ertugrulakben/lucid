@@ -23,6 +23,46 @@ def _isolated_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 
 @pytest.fixture
+def desktop_spy(monkeypatch: pytest.MonkeyPatch) -> list[tuple]:
+    """Replace the pyautogui calls and ``os.startfile`` with a recorder.
+
+    A test that asks for this fixture can run the real ``Actions`` class for
+    mouse, keyboard and launch actions: those calls land in the returned list
+    and nowhere else. The clipboard, window focus (``SetForegroundWindow``,
+    ``ShowWindow``) and ``subprocess`` are not covered; a test that reaches
+    them needs stand-ins of its own.
+    """
+    import os
+
+    import pyautogui
+
+    sent: list[tuple] = []
+
+    def _record(name: str):
+        def call(*args, **kwargs):
+            sent.append((name, args, kwargs))
+
+        return call
+
+    for name in (
+        "moveTo",
+        "click",
+        "scroll",
+        "hotkey",
+        "press",
+        "keyDown",
+        "keyUp",
+        "typewrite",
+        "mouseDown",
+        "mouseUp",
+        "dragTo",
+    ):
+        monkeypatch.setattr(pyautogui, name, _record(name))
+    monkeypatch.setattr(os, "startfile", _record("startfile"), raising=False)
+    return sent
+
+
+@pytest.fixture
 def tmp_settings(tmp_path: Path):
     from lucid.config.settings import Settings
 

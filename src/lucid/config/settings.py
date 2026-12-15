@@ -242,6 +242,10 @@ class Settings(BaseModel):
     execute_subagent_model: str = "claude-haiku-4-5"
     capture_a11y: bool = True
     auto_undo_on_stop: bool = False
+    # Extra names for the ``open_app`` action, on top of the built-in list:
+    # name -> executable, document, folder or protocol (``obsidian:``). The
+    # target is opened with the Windows shell, without arguments.
+    apps: dict[str, str] = Field(default_factory=dict)
 
     screenshot: ScreenshotSettings = ScreenshotSettings()
     safety: SafetySettings = SafetySettings()

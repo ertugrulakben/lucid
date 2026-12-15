@@ -267,8 +267,18 @@ def build_computer_tool(display_width: int, display_height: int) -> dict[str, An
                         "screenshot_to_clipboard",
                         "run_shell",
                         "focus_monitor",
+                        "open_app",
                     ],
                     "description": "The action to perform.",
+                },
+                "app": {
+                    "type": "string",
+                    "description": (
+                        "App or folder name for `open_app` (e.g. 'notepad', "
+                        "'calculator', 'chrome', 'downloads'). Only names Lucid "
+                        "knows are opened, with no arguments; an unknown name "
+                        "returns an error and nothing is started."
+                    ),
                 },
                 "window_title": {
                     "type": "string",
