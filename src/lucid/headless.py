@@ -65,7 +65,7 @@ def _load_dependencies(options: HeadlessOptions):
         settings.executor.dry_run = True
 
     provider = create_provider(settings)
-    executor_mode = ExecuteMode(settings, provider)
+    executor_mode = ExecuteMode(settings, provider, from_terminal=True)
     return settings, provider, executor_mode, ContextSnapshot, install_kill_switch
 
 

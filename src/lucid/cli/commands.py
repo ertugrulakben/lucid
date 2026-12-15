@@ -18,6 +18,7 @@ from lucid import i18n
 def register(app: typer.Typer) -> None:
     _register_setup(app)
     _register_exec(app)
+    _register_do(app)
     _register_timings(app)
     _register_run(app)
     _register_replay(app)
@@ -147,8 +148,42 @@ def _register_exec(app: typer.Typer) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# timings
+# do / timings
 # --------------------------------------------------------------------------- #
+
+
+def _register_do(app: typer.Typer) -> None:
+    @app.command("do", help=i18n._("cli-cmd-do"))
+    def do_cmd(
+        command: str = typer.Argument("", help='Instant command, quoted: "scroll down 5".'),
+        list_commands: bool = typer.Option(
+            False, "--list", help="List the phrases Lucid understands and exit."
+        ),
+        locale: str | None = typer.Option(None, "--locale", help="Limit --list to en or tr."),
+        dry_run: bool = typer.Option(
+            False, "--dry-run", help="Show what would be sent without sending it."
+        ),
+        window: str | None = typer.Option(
+            None, "--window", help="Bring the window whose title contains this text forward first."
+        ),
+        delay: float = typer.Option(
+            0.0, "--delay", help="Wait this many seconds before acting (30 at most)."
+        ),
+        json_output: bool = typer.Option(False, "--json", help="Emit one JSON object."),
+    ) -> None:
+        from lucid.instant.cli import run_do
+
+        raise typer.Exit(
+            run_do(
+                command,
+                dry_run=dry_run,
+                json_output=json_output,
+                window=window,
+                delay=delay,
+                list_commands=list_commands,
+                locale=locale,
+            )
+        )
 
 
 def _register_timings(app: typer.Typer) -> None:

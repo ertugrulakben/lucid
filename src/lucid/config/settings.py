@@ -237,6 +237,24 @@ class JournalSettings(BaseModel):
     retention_hours: int = Field(default=0, ge=0)
 
 
+class InstantSettings(BaseModel):
+    """Instant commands: short requests carried out without a model call.
+
+    A prompt that is exactly a known phrase ("scroll down", "new tab",
+    "sekmeyi kapat") is mapped straight to the matching action, through the
+    same safety checks as every other action. Anything else goes to the model
+    as before. Prefix a prompt with ``noinstant:`` to skip the lookup once.
+
+    ``repeat_window_seconds`` is how long "again" / "tekrar" keeps repeating
+    the previous instant command. ``scroll_notches`` is the scroll distance
+    when the request names none.
+    """
+
+    enabled: bool = True
+    repeat_window_seconds: float = Field(default=15.0, ge=0.0, le=600.0)
+    scroll_notches: int = Field(default=3, ge=1, le=50)
+
+
 class Settings(BaseModel):
     hotkey: str = "ctrl+alt+j"
     locale: str = ""  # empty -> i18n.init() resolves from env / OS / English
@@ -268,6 +286,7 @@ class Settings(BaseModel):
     journal: JournalSettings = JournalSettings()
     browser: BrowserSettings = BrowserSettings()
     mcp: McpSettings = McpSettings()
+    instant: InstantSettings = InstantSettings()
 
     config_path: Path = Field(default_factory=lambda: _default_config_path())
     data_dir: Path = Field(default_factory=lambda: _default_data_dir())

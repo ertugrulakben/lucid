@@ -47,6 +47,9 @@ from lucid.executor import (
 )
 from lucid.executor.actions import DRY_RUN_PREFIX
 from lucid.executor.verify import diff as state_diff
+from lucid.instant.parser import SKIP_PREFIX as INSTANT_SKIP_PREFIX
+from lucid.instant.runner import InstantRunner
+from lucid.instant.target import WindowTarget
 from lucid.journal import StepJournal
 from lucid.llm.anthropic_client import build_computer_tool
 from lucid.llm.provider import LLMProvider, Message
@@ -55,7 +58,7 @@ from lucid.memory.recorder import FactRecorder
 from lucid.memory.retrieval import context_block as memory_context_block
 from lucid.memory.store import MemoryStore
 from lucid.privacy import apply_retention, redact_params
-from lucid.recorder.registry import WorkflowEntry, WorkflowRegistry
+from lucid.recorder.registry import REGISTRY_FILENAME, WorkflowEntry, WorkflowRegistry
 from lucid.recorder.workflow import load_workflow
 from lucid.replayer.semantic_replay import SemanticReplayer, shown_variables
 from lucid.safety.captcha import CaptchaSolver, detect_captcha
@@ -182,6 +185,8 @@ class ExecuteMode:
         provider: LLMProvider,
         memory_store: MemoryStore | None = None,
         profile: Profile | None = None,
+        *,
+        from_terminal: bool = False,
     ) -> None:
         self.settings = settings
         self.provider = provider
@@ -189,6 +194,16 @@ class ExecuteMode:
         self.profile = profile
         self.actions = Actions(settings, memory_store=memory_store)
         self.safety = SafetyGuard(settings)
+        # Short requests ("scroll down", "new tab") skip the model entirely;
+        # they share this instance's executor and safety guard.
+        # ``from_terminal`` is set by command-line runs, where the terminal
+        # the command was typed into must not receive the keys.
+        self._instant = InstantRunner(
+            settings,
+            actions=self.actions,
+            safety=self.safety,
+            target=WindowTarget(from_terminal=from_terminal),
+        )
         self._cancel = threading.Event()
         self._kill_switch_unreg: Callable[[], None] | None = None
         self._captcha = (
@@ -215,6 +230,7 @@ class ExecuteMode:
         self._current_goal = ""
         self._target_app = None
         self._journal = None
+        self._instant.forget()
         # Tear down the shared Playwright runtime, if any, so a new
         # conversation starts with a fresh browser context instead of
         # inheriting the previous task's cookies and open tabs.
@@ -238,7 +254,28 @@ class ExecuteMode:
         wants Lucid to treat as visual context: reference screenshots,
         design mockups, pasted photos. They ride alongside the live
         desktop snapshot in the first user turn ("make it look like this").
+
+        A prompt that is exactly a known instant command ("scroll down",
+        "new tab") is carried out right here, without a model call, a
+        journal session or a proof screenshot. ``noinstant:`` in front of
+        the prompt skips that lookup, and so does a saved workflow of the
+        same name: what the user recorded under those words comes first.
         """
+        skip_instant = prompt.lstrip().lower().startswith(INSTANT_SKIP_PREFIX)
+        if skip_instant:
+            prompt = prompt.lstrip()[len(INSTANT_SKIP_PREFIX) :].lstrip()
+        elif (
+            self.settings.instant.enabled and not attachments and not self._names_a_workflow(prompt)
+        ):
+            instant = self._instant.try_run(prompt)
+            if instant is not None:
+                yield from instant.lines
+                if not instant.fall_through:
+                    return
+
+        # From here on the model does the work, so "again" no longer means
+        # an instant command from before it.
+        self._instant.forget()
         dry_run = bool(self.settings.executor.dry_run)
         self._cancel = cancel
         self._kill_switch_unreg = install_kill_switch(
@@ -730,6 +767,32 @@ class ExecuteMode:
             log.warning("action %s exceeded per-action timeout %.1fs", action.action, timeout)
             return f"[timeout] action '{action.action}' exceeded {timeout:.0f}s"
         return holder.get("result", f"[unknown] action '{action.action}' produced no result")
+
+    def _names_a_workflow(self, prompt: str) -> bool:
+        """True when ``prompt`` is exactly the name or an alias of a saved workflow.
+
+        Someone who recorded a workflow called "save" means that workflow
+        when they type "save"; the instant command of the same name steps
+        aside. Prompts under four characters are never routed to a workflow
+        (see ``_maybe_route_to_workflow``), so they are not looked up here.
+        """
+        asked = " ".join(prompt.split()).lower()
+        if len(asked) < 4:
+            return False
+        try:
+            # Checked first: opening the registry would create the folder.
+            if not (self.settings.workflows_dir / REGISTRY_FILENAME).is_file():
+                return False
+            entries = WorkflowRegistry(self.settings.workflows_dir).list_all()
+            # str(): a registry edited by hand can hold a number as an alias.
+            return any(
+                " ".join(str(handle).split()).lower() == asked
+                for entry in entries
+                for handle in entry.all_handles()
+            )
+        except Exception as exc:
+            log.debug("workflow lookup skipped: %s", exc)
+            return False
 
     def _maybe_route_to_workflow(
         self,
