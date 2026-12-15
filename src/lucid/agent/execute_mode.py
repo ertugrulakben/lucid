@@ -26,6 +26,7 @@ Surrounding infrastructure (added in v0.3):
 
 from __future__ import annotations
 
+import copy
 import logging
 import threading
 import time
@@ -44,6 +45,7 @@ from lucid.executor import (
 from lucid.executor import (
     snapshot as state_snapshot,
 )
+from lucid.executor.actions import DRY_RUN_PREFIX
 from lucid.executor.verify import diff as state_diff
 from lucid.journal import StepJournal
 from lucid.llm.anthropic_client import build_computer_tool
@@ -237,6 +239,7 @@ class ExecuteMode:
         design mockups, pasted photos. They ride alongside the live
         desktop snapshot in the first user turn ("make it look like this").
         """
+        dry_run = bool(self.settings.executor.dry_run)
         self._cancel = cancel
         self._kill_switch_unreg = install_kill_switch(
             self.settings.safety.kill_switch_hotkey, cancel
@@ -244,8 +247,17 @@ class ExecuteMode:
         self._transcript.clear()
         self._pending_attachments = list(attachments or [])
         budget = RetryBudget(max_attempts=self.settings.executor.retry_max_attempts)
-        self._apply_retention()
-        self._open_journal_if_enabled(prompt)
+        # What a preview has to hand back untouched when it ends. A copy all
+        # the way down: the loop adds to the last message and drops old
+        # screenshots from the ones before it, in place.
+        history = copy.deepcopy(self._messages) if dry_run else []
+        if dry_run:
+            # A preview leaves nothing behind and clears nothing away: no
+            # journal session, no proof, no retention sweep.
+            self._journal = None
+        else:
+            self._apply_retention()
+            self._open_journal_if_enabled(prompt)
 
         # Before spinning up a fresh Execute loop, check whether the prompt
         # matches a saved workflow. Single-line matches go through the
@@ -263,13 +275,20 @@ class ExecuteMode:
                     yield chunk
                 return
             yield from self._loop(prompt, snapshot, budget)
-            yield from self._final_proof(snapshot)
+            if not dry_run:
+                yield from self._final_proof(snapshot)
         finally:
             self._pending_attachments = []
             if self._kill_switch_unreg is not None:
                 self._kill_switch_unreg()
                 self._kill_switch_unreg = None
-            self._record_if_enabled(budget)
+            if dry_run:
+                # The planned step never ran, so it must not become the
+                # history the next prompt continues from. The conversation
+                # from before the preview stays as it was.
+                self._messages = history
+            else:
+                self._record_if_enabled(budget)
 
     def _loop(
         self,
@@ -401,6 +420,10 @@ class ExecuteMode:
 
             if assistant_blocks:
                 messages.append(Message(role="assistant", content=_merge_text(assistant_blocks)))
+
+            if self.settings.executor.dry_run:
+                yield from self._preview(tool_uses, snapshot)
+                return
 
             if not tool_uses:
                 # No action emitted. Two cases:
@@ -565,6 +588,32 @@ class ExecuteMode:
 
     # ---------- helpers ----------
 
+    def _preview(self, tool_uses: list[ActionBlock], snapshot: ContextSnapshot) -> Iterator[str]:
+        """Dry run: report the model's first planned step and send nothing.
+
+        The loop stops here on purpose. A second step would be planned from
+        a screen the first one never changed, so it would say nothing true.
+        """
+        if not tool_uses:
+            yield f"\n{DRY_RUN_PREFIX} the model planned no action for this request\n"
+        for action in tool_uses:
+            action = _translate_coords(action, snapshot)
+            decision = self.safety.evaluate(action)
+            if decision.requires_confirm:
+                yield f"\n{DRY_RUN_PREFIX} would ask for confirmation: {decision.reason}\n"
+            # executor.dry_run is on, so this reports the step and acts on nothing.
+            result_text = self.actions.run(action)
+            halo_coord = _halo_coord_for(action)
+            if halo_coord is not None and getattr(self.settings.overlay, "cursor_halo", True):
+                yield f"\n[halo] {action.action}|{halo_coord[0]},{halo_coord[1]}\n"
+            yield f"\n{result_text}\n"
+            self._transcript.append(f"{action.action}: {result_text[:200]}")
+        yield (
+            f"\n{DRY_RUN_PREFIX} stopped after the first planned step; "
+            "nothing was sent to the desktop\n"
+        )
+        yield "\n[done]\n"
+
     def _initial_user_text(
         self, prompt: str, snapshot: ContextSnapshot, attachment_count: int = 0
     ) -> str:
@@ -705,6 +754,12 @@ class ExecuteMode:
                 yield (
                     f"[workflow] missing required variable(s): {', '.join(missing)}\n"
                     f"[workflow] tell me the value(s) in the next prompt and I'll continue.\n"
+                )
+                return
+            if self.settings.executor.dry_run:
+                yield (
+                    f"{DRY_RUN_PREFIX} would replay {len(workflow.steps)} step(s) of "
+                    f"{entry.slug}; nothing was sent to the desktop\n"
                 )
                 return
             replayer = SemanticReplayer(self.settings, self.provider)

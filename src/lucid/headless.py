@@ -41,6 +41,8 @@ class HeadlessOptions:
     # snapshot — e.g. a reference screenshot the user wants Lucid to
     # reproduce ("do this exact thing").
     attachments: list[Path] = field(default_factory=list)
+    # Preview only: every action reports what it would do, nothing is sent.
+    dry_run: bool = False
 
 
 def _load_dependencies(options: HeadlessOptions):
@@ -59,6 +61,8 @@ def _load_dependencies(options: HeadlessOptions):
         settings.executor.max_steps = options.max_steps
     if options.disable_memory:
         settings.memory.enabled = False
+    if options.dry_run:
+        settings.executor.dry_run = True
 
     provider = create_provider(settings)
     executor_mode = ExecuteMode(settings, provider)

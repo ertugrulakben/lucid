@@ -77,6 +77,11 @@ def _register_exec(app: typer.Typer) -> None:
         resilient: bool = typer.Option(
             False, "--resilient", help="Long-task mode: raise budgets and persist."
         ),
+        dry_run: bool = typer.Option(
+            False,
+            "--dry-run",
+            help="Preview: show the first planned step, send nothing to the desktop.",
+        ),
     ) -> None:
         from lucid.headless import HeadlessOptions, run_headless
         from lucid.templates import TemplateError, expand_template
@@ -135,6 +140,7 @@ def _register_exec(app: typer.Typer) -> None:
             disable_memory=no_memory,
             disable_profile=profile_ignore,
             attachments=attachments,
+            dry_run=dry_run,
         )
         raise typer.Exit(run_headless(options))
 

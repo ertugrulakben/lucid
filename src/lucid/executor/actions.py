@@ -59,6 +59,12 @@ class Actions:
     def run(self, action: ActionBlock) -> str:
         name = action.action
         params = action.params
+        if self.settings.executor.dry_run:
+            # Everything that acts on the desktop (the Execute loop, workflow
+            # replay, the captcha solver) does so through this method, so
+            # returning here is what guarantees a dry run touches nothing.
+            log.info("dry run action=%s params=%s", name, _summarize_params(name, params))
+            return dry_run_result(name, params)
         log.info("executing action=%s params=%s", name, _summarize_params(name, params))
         try:
             if name in ("mouse_move", "cursor_position"):
@@ -730,6 +736,20 @@ def _move_to_monitor_centre(mon: dict, idx: int) -> str:
     cy = top + height // 2
     pyautogui.moveTo(cx, cy, duration=0.05)
     return f"cursor moved to monitor #{idx} centre ({cx}, {cy})"
+
+
+DRY_RUN_PREFIX = "[dry-run]"
+
+
+def dry_run_result(name: str, params: dict[str, Any]) -> str:
+    """What ``Actions.run`` reports in place of acting while ``executor.dry_run`` is on."""
+    shown = {
+        key: value
+        for key, value in _summarize_params(name, params).items()
+        if key not in ("action", "reason")
+    }
+    detail = " ".join(f"{key}={value!r}" for key, value in shown.items())
+    return f"{DRY_RUN_PREFIX} would run {name}" + (f" ({detail})" if detail else "")
 
 
 def _summarize_params(name: str, params: dict[str, Any]) -> dict[str, Any]:

@@ -63,6 +63,10 @@ class ExecutorSettings(BaseModel):
     retry_max_attempts: int = Field(default=3, ge=0)
     resilient_min_timeout: int = Field(default=600, ge=60)
     resilient_min_max_steps: int = Field(default=200, ge=1)
+    # Preview mode: every action reports what it would do and nothing is sent
+    # to the mouse, the keyboard, the clipboard or a shell. Execute stops after
+    # the model's first planned step. Also set per run by ``--dry-run``.
+    dry_run: bool = False
 
 
 class BackendSettings(BaseModel):
