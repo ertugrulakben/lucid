@@ -16,17 +16,67 @@ except ImportError:
 
 if sys.platform == "win32":
     try:
-        import psutil
         import win32gui
         import win32process
     except ImportError:
         win32gui = None  # type: ignore[assignment]
         win32process = None  # type: ignore[assignment]
+    # psutil is not a dependency. It only supplies the process name, so its
+    # absence must not switch off window detection: the screenshot blacklist
+    # (password managers, private browsing) depends on the window title.
+    try:
+        import psutil
+    except ImportError:
         psutil = None  # type: ignore[assignment]
 else:
     win32gui = None  # type: ignore[assignment]
     win32process = None  # type: ignore[assignment]
     psutil = None  # type: ignore[assignment]
+
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_MAX_IMAGE_PATH = 32768
+
+
+def process_name(pid: int) -> str:
+    """Executable name of ``pid`` (``chrome.exe``), or ``"unknown"``.
+
+    Uses psutil when it happens to be installed and asks Windows directly
+    otherwise, so the answer does not depend on an optional package.
+    """
+    if psutil is not None:
+        try:
+            return str(psutil.Process(pid).name())
+        except psutil.Error:
+            pass
+    if sys.platform != "win32":
+        return "unknown"
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+    handle = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+    if not handle:
+        return "unknown"
+    try:
+        size = wintypes.DWORD(_MAX_IMAGE_PATH)
+        buffer = ctypes.create_unicode_buffer(_MAX_IMAGE_PATH)
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+            return "unknown"
+        return buffer.value.rsplit("\\", 1)[-1] or "unknown"
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 @dataclass
@@ -47,16 +97,10 @@ class ActiveWindow:
                 return None
             title = win32gui.GetWindowText(hwnd)
             _, pid = win32process.GetWindowThreadProcessId(hwnd)
-            process_name = "unknown"
-            if psutil is not None:
-                try:
-                    process_name = psutil.Process(pid).name()
-                except psutil.Error:
-                    pass
             rect = win32gui.GetWindowRect(hwnd)
             return cls(
                 title=title,
-                process=process_name,
+                process=process_name(pid),
                 pid=pid,
                 hwnd=hwnd,
                 bounds=rect,

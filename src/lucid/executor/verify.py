@@ -64,9 +64,9 @@ def snapshot() -> ScreenState:
             state.foreground_title = win32gui.GetWindowText(hwnd) or ""
             try:
                 _, pid = win32process.GetWindowThreadProcessId(hwnd)
-                import psutil  # type: ignore[import-not-found]
+                from lucid.capture.windows import process_name
 
-                state.foreground_process = psutil.Process(pid).name()
+                state.foreground_process = process_name(pid)
             except Exception:
                 pass
     except Exception as exc:
