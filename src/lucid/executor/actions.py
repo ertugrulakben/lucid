@@ -33,6 +33,19 @@ ANTHROPIC_KEY_MAP = {
     "next": "pagedown",
 }
 
+# Windows measures wheel rotation in units of WHEEL_DELTA per notch, and
+# pyautogui hands its argument to mouse_event unchanged there: scroll(3) is a
+# fortieth of a notch, which most windows ignore.
+WHEEL_DELTA = 120
+MAX_SCROLL_NOTCHES = 100
+
+
+def wheel_units(notches: int, platform: str | None = None) -> int:
+    """Convert wheel notches into what ``pyautogui.scroll`` expects on this OS."""
+    if (platform or sys.platform) == "win32":
+        return notches * WHEEL_DELTA
+    return notches
+
 
 class Actions:
     def __init__(self, settings: Settings, memory_store: Any = None) -> None:
@@ -222,12 +235,11 @@ class Actions:
 
     def _scroll(self, params: dict[str, Any]) -> str:
         direction = (params.get("scroll_direction") or "down").lower()
-        amount = int(params.get("scroll_amount", 3))
+        amount = max(1, min(MAX_SCROLL_NOTCHES, abs(int(params.get("scroll_amount") or 3))))
         coord = params.get("coordinate")
         if coord:
             pyautogui.moveTo(int(coord[0]), int(coord[1]), duration=0.05)
-        delta = amount if direction == "up" else -amount
-        pyautogui.scroll(delta)
+        pyautogui.scroll(wheel_units(amount if direction == "up" else -amount))
         return f"scrolled {direction} x{amount}"
 
     def _wait(self, params: dict[str, Any]) -> str:
@@ -406,7 +418,7 @@ class Actions:
             except Exception:
                 direction = "down"
             pyautogui.moveTo(wcx, wcy, duration=0.03)
-            pyautogui.scroll(-3 if direction == "down" else 3)
+            pyautogui.scroll(wheel_units(-3 if direction == "down" else 3))
             time.sleep(0.15)
         return f"scrolled {name!r} into approximate view"
 
