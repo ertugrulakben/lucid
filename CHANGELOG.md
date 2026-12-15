@@ -2,6 +2,74 @@
 
 All notable changes to Lucid are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- The screenshot blacklist works again on installs without `psutil`, which is
+  not among Lucid's dependencies. The capture module imported `psutil`
+  together with pywin32 and gave up on both when it was missing, so no active
+  window was ever reported: windows on the blacklist (password managers,
+  private browsing) were captured like any other, and the model got no
+  "Active window" line. The process name is now read through the Windows API
+  when `psutil` is absent.
+
+### Added
+
+- Instant commands. When the whole request is a known phrase ("scroll down",
+  "new tab", "copy", "open notepad", "press ctrl+shift+t"), Lucid carries it
+  out without a model call; `lucid do` needs no screenshot and no API key
+  either. English and Turkish phrases are built in, matching ignores case and
+  Turkish diacritics, and `again` / `a little more` repeat the last command.
+  When the last instant command is not one to repeat, was refused, or fails
+  when repeated, `again` is refused instead of being handed to the model,
+  which never saw that command.
+  A request that is not exactly one of the phrases goes to the model as
+  before; `noinstant:` in front of a prompt and `instant.enabled: false` skip
+  the lookup, and in the overlay and `lucid exec` so does a saved workflow of
+  the same name. See `docs/instant-commands.md`.
+- `lucid do "<command>"` runs one instant command from a terminal or a script
+  and exits with 0 (ran), 1 (recognised, could not run) or 2 (not an instant
+  command). `--list` prints the phrases, `--dry-run` reports without sending,
+  `--window` brings a named window forward first, `--delay` waits before
+  acting, `--json` prints one JSON object.
+- Instant commands go to the window you were using, not to Lucid. If the
+  overlay, or the terminal a `lucid do` / `lucid exec` command was typed into,
+  has the focus, Lucid switches to the next ordinary window first and sends
+  nothing when it cannot confirm the switch. A click is refused, and a scroll
+  is moved onto the target window (or refused when another window covers its
+  middle), while the pointer rests on Lucid's own window or, with `--window`,
+  on any window but the one named. `click "<name>"` reads the whole target
+  window and nothing else for the one control with exactly that name, and
+  leaves the request to the model when there is none, more than one, or the
+  window cannot be read in full; `switch to <name>` picks from the open
+  windows by title.
+- Dry run. `lucid exec --dry-run` and `executor.dry_run: true` make every
+  action report what it would do instead of doing it. A model-planned run
+  still asks the model once, then stops after its first planned step; a
+  matched workflow reports how many steps it would replay. No journal
+  session, proof screenshot or memory entry is written, stored sessions are
+  not pruned, and the conversation is left as it was.
+- `open_app` action: the model (and `open <name>`) can start an app or a known
+  folder by name. Only names from a built-in table or from the new `apps`
+  setting are accepted, and the target is started with no arguments. A bare
+  name is resolved to a full path first (Windows folders, App Paths, absolute
+  `PATH` folders) and never from the folder Lucid was started in; a relative
+  path or a `file:` address in `apps` is not opened.
+- Step timings. Each journal row records how long the step spent waiting for
+  the model, in the safety check, in the action and in observing the result.
+  `lucid timings [session]` prints them per step with the total, share, median
+  and 95th percentile per phase; `--list` shows recorded sessions, `--json`
+  emits the same numbers for scripts. Rows written by earlier versions load
+  as before and are reported as untimed.
+
+### Fixed
+
+- `scroll` on Windows moved the wheel by a fraction of a notch. Windows counts
+  wheel rotation in units of 120 per notch and the amount was passed through
+  unconverted, so most windows ignored it. Amounts are now whole notches,
+  between 1 and 100; `scroll_into_view` is corrected the same way.
+
 ## [0.6.2] - 2026-11-05
 
 ### Security

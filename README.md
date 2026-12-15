@@ -76,6 +76,23 @@ A tray icon appears. Press **`Ctrl+Alt+J`** anywhere - the overlay pops up. Type
 ### Semantic actions, not pixel guessing
 Claude prefers labelled interactions: `click_element "Send"`, `focus_window "Gmail"`, `file_dialog_paste "C:\path\to.pdf"`. Pixel clicks are a last-resort fallback, not the default. When the model insists on a coordinate, Lucid's retry guard catches same-bucket repeats (±30 px) and nudges it to a different strategy.
 
+### Instant commands
+"Scroll down", "new tab", "copy", "open notepad": when the whole request is a phrase like these, Lucid carries it out directly, with no model call (and, from a terminal with `lucid do`, no screenshot and no API key). English and Turkish are built in, `again` repeats the last one, and everything else goes to the model as before.
+
+```powershell
+lucid do "scroll down 5"
+lucid do "yeni sekme aç"
+lucid do --list        # every phrase
+```
+
+Before sending keys Lucid hands the focus back to the window you were using and refuses if it cannot tell which one that is. Each command passes the same safety check as a model-planned action, and in the overlay and `lucid exec` a workflow you saved under the same words still comes first. Details and the full phrase table: [docs/instant-commands.md](docs/instant-commands.md).
+
+### Dry run
+See what Lucid would do before it does it. `lucid exec --dry-run "..."` asks the model for its plan (one model call, with the usual screenshot), reports the first step and stops; `lucid do --dry-run "..."` does the same for an instant command. Nothing is sent to the desktop, and no journal session or proof screenshot is written. `executor.dry_run: true` makes it the default for every run until you switch it off.
+
+### Step timings
+Every recorded step notes where its time went: waiting for the model, the safety check, the action itself, and observing the result. `lucid timings` prints the latest run step by step, with the total, share, median and 95th percentile per phase, so "why was that slow" gets a measured answer.
+
 ### Native screenshot to clipboard
 Forget `PrintScreen`/`Win+Shift+S` dances. `screenshot_to_clipboard` captures the screen (or a specific monitor, or a region) directly into the Windows clipboard as a DIB. Paste it into Photoshop, Word, Outlook, any app that accepts an image - zero UI flicker.
 
@@ -183,6 +200,8 @@ servers:
 - Password fields auto-detected; screenshots suppressed for blacklisted window titles.
 - Destructive actions (send / delete / format / drop / pay) trigger a modal - **Deny / Allow / Always this session**.
 - `Ctrl+Shift+K` kill switch stops the loop within 500 ms.
+- Dry run (`--dry-run`, `executor.dry_run`) reports actions without sending them.
+- `open_app` starts only apps and folders from a fixed table plus your own `apps` setting, never a command line.
 - Optional `auto_undo_on_stop`: pressing Stop sends Ctrl+Z to the foreground window.
 - Scheduled tasks pass through the same safety stack; destructive prompts are auto-denied in headless context by default.
 
@@ -196,6 +215,13 @@ lucid exec "<task>"                 # headless Execute, exit 0/1/124
 lucid exec --resilient "..."        # long-task mode: 600 s + 200 steps budget
 lucid exec --image ref.png "..."    # with a reference image
 lucid exec --template send_gmail --var to=x@y.com --var subject="Hi"
+lucid exec --dry-run "..."          # preview the first planned step, send nothing
+
+lucid do "<command>"                # instant command, no model call; exit 0/1/2
+lucid do --list [--locale en|tr]    # phrases Lucid understands
+lucid do --dry-run "close tab"      # say what would be sent
+lucid do --window "Chrome" "new tab"
+lucid timings [session] [--list]    # where each step of a run spent its time
 
 # Teach recordings start in the overlay: Ctrl+Alt+J, then Ctrl+2
 lucid run <slug> [--var k=v]        # replay a named workflow
@@ -238,6 +264,14 @@ safety:
 executor:
   retry_max_attempts: 2
   step_timeout_seconds: 30
+  dry_run: false                   # true: report every action, send nothing
+
+instant:
+  enabled: true                    # short commands run without a model call
+  repeat_window_seconds: 15        # how long "again" remembers the last one
+  scroll_notches: 3                # default amount for "scroll down"
+
+apps: {}                           # extra names for "open <name>" / open_app
 
 memory:
   enabled: true
