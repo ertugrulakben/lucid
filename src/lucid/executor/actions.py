@@ -10,6 +10,7 @@ from typing import Any
 
 from lucid.clipboard import copy_private
 from lucid.config.settings import Settings
+from lucid.desktop.target import WindowTarget
 from lucid.known_apps import launch_target, resolve_app
 from lucid.llm.schemas import ActionBlock
 from lucid.privacy import redact_params
@@ -258,42 +259,28 @@ class Actions:
         return f"waited {duration_ms}ms"
 
     def _focus_window(self, params: dict[str, Any]) -> str:
-        """Bring a window with a matching title substring to the foreground.
+        """Bring the window a title names to the foreground.
 
-        Far more reliable than Alt+Tab: walks visible top-level windows and
-        calls ``ShowWindow + SetForegroundWindow`` via Win32 directly.
+        Far more reliable than Alt+Tab. The window is found and focused by
+        :class:`lucid.desktop.target.WindowTarget`, by the rules instant
+        commands follow: the text has to start a word of the title, the most
+        recently used of several matches wins, and Lucid's own windows are
+        never picked. Only a minimized window is restored, so a maximized one
+        keeps its size. "focused" is said only once Windows reports the
+        window in front; otherwise the result is an error.
         """
-        needle = (params.get("window_title") or params.get("text") or "").strip().lower()
+        needle = (params.get("window_title") or params.get("text") or "").strip()
         if not needle:
             return "error: no window_title"
-        try:
-            import win32con  # type: ignore[import-not-found]
-            import win32gui  # type: ignore[import-not-found]
-        except ImportError:
+        target = WindowTarget()
+        if not target.available():
             return "error: win32 unavailable"
-
-        match: dict[str, Any] = {"hwnd": 0, "title": ""}
-
-        def _enum(hwnd: int, _extra: Any) -> bool:
-            if not win32gui.IsWindowVisible(hwnd):
-                return True
-            title = win32gui.GetWindowText(hwnd) or ""
-            if needle in title.lower():
-                if not match["hwnd"] or len(title) < len(match["title"] or ""):
-                    match["hwnd"] = hwnd
-                    match["title"] = title
-            return True
-
-        win32gui.EnumWindows(_enum, None)
-        if not match["hwnd"]:
+        window = target.find(needle)
+        if window is None:
             return f"no window matching {needle!r}"
-        try:
-            win32gui.ShowWindow(match["hwnd"], win32con.SW_RESTORE)
-            win32gui.SetForegroundWindow(match["hwnd"])
-        except Exception as exc:
-            return f"focus failed: {exc}"
-        time.sleep(0.2)
-        return f"focused: {match['title']}"
+        if not target.focus(window.hwnd):
+            return f"error: focus refused by Windows ({window.title})"
+        return f"focused: {window.title}"
 
     def _open_app(self, params: dict[str, Any]) -> str:
         """Open an application or a known folder by name.

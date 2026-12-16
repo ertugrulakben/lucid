@@ -15,6 +15,17 @@ All notable changes to Lucid are documented here. Format follows [Keep a Changel
   clicked when another window covers it. The Execute loop does not go through
   these actions.
 
+### Fixed
+
+- `focus_window` in Execute no longer shrinks a maximized window: only a
+  minimized window is restored. It reports "focused" only once Windows shows
+  the window in front; a focus Windows refuses is now
+  `error: focus refused by Windows (<title>)` instead of a false success.
+  The window is found by the rules of instant commands: the text has to start
+  a word of the title ("it" no longer finds "GitHub"), the most recently used
+  of several matches wins instead of the shortest title, and Lucid's own
+  windows are never picked.
+
 ## [0.8.3] - 2026-12-16
 
 ### Fixed

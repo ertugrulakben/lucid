@@ -81,7 +81,7 @@ SYSTEM_PROMPT = (
     "Matching is case-insensitive and language-agnostic — use whatever label is "
     "actually on screen.\n"
     "- Switch to an existing window: `focus_window` with `window_title` "
-    "(distinctive substring). Far more reliable than Alt+Tab.\n"
+    "(a distinctive word from its title). Far more reliable than Alt+Tab.\n"
     "- Launch an app: `open_app` with `app` (e.g. 'notepad', 'chrome', "
     "'downloads') starts a known app or folder in one step. If it answers "
     "'unknown app', fall back to `key` ['win','r'], `type` program name, "

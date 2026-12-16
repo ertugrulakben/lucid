@@ -303,8 +303,9 @@ def build_computer_tool(display_width: int, display_height: int) -> dict[str, An
                 "window_title": {
                     "type": "string",
                     "description": (
-                        "Substring of the target window title for `focus_window` "
-                        "(case-insensitive, shortest title wins)."
+                        "Text that starts a word of the target window title, for "
+                        "`focus_window` (case-insensitive; of several matches the "
+                        "most recently used window wins; never Lucid's own window)."
                     ),
                 },
                 "element_name": {
