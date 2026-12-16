@@ -18,7 +18,7 @@ Three modes, one prompt bar (Ctrl+1/2/3 to switch, or Tab to cycle):
 | --- | --- | --- |
 | **Answer** | Vision Q&A over the current screen. No actions, just text. | "What's this error?", "Write a formula for column D", "Summarise this PDF." |
 | **Teach** | Record a task once with mouse + keyboard, save as a **named workflow** with variables. Every replay re-plans against the live screen. | Invoice creation, data entry, anything repetitive. |
-| **Execute** | Full autonomy: Claude drives the desktop. 16+ native actions - click, type, drag, focus window, open app by name, click by label, file-dialog paste, screenshot to clipboard, shell peek, captcha solver. Optional extras register 8 Playwright browser actions and MCP-bridged tools, but in 0.8.0 the Execute loop cannot call them yet (see below). | "Open Gmail and send X to Y", "Find all PDFs and zip them", "Open Excel and fill these rows". |
+| **Execute** | Full autonomy: Claude drives the desktop. 16+ native actions - click, type, drag, focus window, open app by name, click by label, file-dialog paste, screenshot to clipboard, shell peek, captcha solver. Optional extras register 8 Playwright browser actions and MCP-bridged tools, but in 0.8.1 the Execute loop cannot call them yet (see below). | "Open Gmail and send X to Y", "Find all PDFs and zip them", "Open Excel and fill these rows". |
 
 ---
 
@@ -173,7 +173,7 @@ The model's narration and its tool-use plans land in a dedicated panel so you ca
 A tiny coloured ring flashes at the click point the moment Lucid fires a coordinate action - blue for left click, orange for right click, purple for double click, green for drag, pink for type/key. 450 ms fade, click-through, multi-monitor aware. Off in `settings.overlay.cursor_halo: false` if you don't want it during screencasts.
 
 ### Browser actions (Playwright, optional extra)
-With the `browser` extra installed, Lucid registers eight DOM-level actions for web work (they show up in `lucid actions list`); with `settings.browser.enabled: true` the Execute system prompt names them as well. **Not available to the model in 0.8.0:** the `computer` tool it plans with offers a fixed action list without them, and the Execute loop answers a `browser_*` call with `unsupported action`.
+With the `browser` extra installed, Lucid registers eight DOM-level actions for web work (they show up in `lucid actions list`); with `settings.browser.enabled: true` the Execute system prompt names them as well. **Not available to the model in 0.8.1:** the `computer` tool it plans with offers a fixed action list without them, and the Execute loop answers a `browser_*` call with `unsupported action`.
 
 | Action | What it does |
 | --- | --- |
@@ -189,7 +189,7 @@ With the `browser` extra installed, Lucid registers eight DOM-level actions for 
 One shared Chromium context per Execute run; `ExecuteMode.reset()` and the tray's quit handler always close it cleanly.
 
 ### MCP bridge (Model Context Protocol, optional extra)
-With the `mcp` extra installed and `settings.mcp.enabled: true`, the tray app spawns every enabled server listed in `data/mcp_servers.yaml` as a stdio subprocess and registers each advertised tool as a Lucid action named `mcp_<server>_<tool>`. The Execute system prompt lists these names, but **in 0.8.0 the model cannot call them**: they are not in the `computer` tool's action list, and the Execute loop does not dispatch them. Copy `mcp_servers.example.yaml` → `data/mcp_servers.yaml` and edit:
+With the `mcp` extra installed and `settings.mcp.enabled: true`, the tray app spawns every enabled server listed in `data/mcp_servers.yaml` as a stdio subprocess and registers each advertised tool as a Lucid action named `mcp_<server>_<tool>`. The Execute system prompt lists these names, but **in 0.8.1 the model cannot call them**: they are not in the `computer` tool's action list, and the Execute loop does not dispatch them. Copy `mcp_servers.example.yaml` → `data/mcp_servers.yaml` and edit:
 
 ```yaml
 servers:
@@ -214,7 +214,7 @@ servers:
 - Voice mode cannot confirm a risky action unless `voice.confirm_by_voice` is on, and then only once; a spoken "no" or "stop" always denies. Spoken Execute requests wait for Enter unless `voice.auto_send_execute` is on.
 - Dry run (`--dry-run`, `executor.dry_run`) reports actions without sending them.
 - `open_app` starts only apps and folders from a fixed table plus your own `apps` setting, never a command line.
-- `auto_undo_on_stop` is meant to send Ctrl+Z to the foreground window when you press Stop; in 0.8.0 the setting is not read, so it has no effect.
+- `auto_undo_on_stop` is meant to send Ctrl+Z to the foreground window when you press Stop; in 0.8.1 the setting is not read, so it has no effect.
 - Scheduled tasks pass through the same safety stack; destructive prompts are auto-denied in headless context by default.
 
 ---
@@ -263,7 +263,7 @@ provider: "anthropic"
 model: "claude-opus-4-7"          # Answer
 execute_model: "claude-sonnet-4-6" # Execute (faster + cheaper)
 capture_a11y: true
-auto_undo_on_stop: false          # no effect in 0.8.0 (see Safety)
+auto_undo_on_stop: false          # no effect in 0.8.1 (see Safety)
 
 backend:
   mode: "api"                      # or "cli" (uses your Claude Code subscription)
