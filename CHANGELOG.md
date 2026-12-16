@@ -12,6 +12,15 @@ All notable changes to Lucid are documented here. Format follows [Keep a Changel
   is read (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or the name set in
   `secrets_env_names`); the file is never written, and the value is not copied
   or logged. Lucid then finds its key however it was started.
+- OpenAI provider: `backend.mode: openai` drives Answer, Teach and Execute
+  through the OpenAI Chat Completions API (`backend.openai_model`, default
+  `gpt-6.1-terra`). Requests use `max_completion_tokens` and
+  `backend.openai_reasoning_effort` (default `none`); the `computer` tool is
+  sent as a function, and the screenshot after each action is sent with the
+  tool result. Claude model names in the settings fall back to
+  `openai_model`. No extra dependency: it streams over httpx and verifies TLS
+  against the operating system's certificate store. Rejected-key messages are
+  shown without any part of the key. Choose it in the Settings window too.
 
 ## [0.8.4] - 2026-12-16
 

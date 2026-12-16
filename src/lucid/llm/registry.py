@@ -60,6 +60,7 @@ def _register_builtins() -> None:
     register_provider("api", _make_anthropic)  # backend.mode = "api" alias
     register_provider("cli", _make_cli)
     register_provider("lm_studio", _make_lm_studio)
+    register_provider("openai", _make_openai)
 
 
 def _make_anthropic(settings: Any) -> Any:
@@ -82,6 +83,17 @@ def _make_lm_studio(settings: Any) -> Any:
         base_url=cfg.lm_studio_url,
         api_key=cfg.lm_studio_api_key,
         model=cfg.lm_studio_model,
+    )
+
+
+def _make_openai(settings: Any) -> Any:
+    from lucid.backend.openai_backend import DEFAULT_MODEL, OPENAI_URL, OpenAIProvider
+
+    cfg = settings.backend
+    return OpenAIProvider(
+        model=getattr(cfg, "openai_model", "") or DEFAULT_MODEL,
+        base_url=getattr(cfg, "openai_url", "") or OPENAI_URL,
+        reasoning_effort=getattr(cfg, "openai_reasoning_effort", "none"),
     )
 
 

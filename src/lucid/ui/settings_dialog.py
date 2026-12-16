@@ -36,6 +36,7 @@ PROVIDER_CHOICES = [
     ("api", "Anthropic API (default, needs API key)"),
     ("cli", "Claude Code CLI (uses your Claude subscription)"),
     ("lm_studio", "LM Studio / local (offline, OpenAI-compatible)"),
+    ("openai", "OpenAI API (needs an OpenAI API key)"),
 ]
 
 DOCK_CORNERS = [
@@ -86,6 +87,11 @@ class SettingsDialog(QDialog):
         self.lm_model = QLineEdit(settings.backend.lm_studio_model, provider_box)
         self.lm_model.setPlaceholderText("google/gemma-4-26b-a4b")
         pform.addRow("LM Studio model:", self.lm_model)
+
+        # OpenAI-specific
+        self.openai_model = QLineEdit(settings.backend.openai_model, provider_box)
+        self.openai_model.setPlaceholderText("gpt-6.1-terra")
+        pform.addRow("OpenAI model:", self.openai_model)
 
         # CLI-specific
         self.cli_path = QLineEdit(settings.backend.cli_path or "", provider_box)
@@ -162,6 +168,7 @@ class SettingsDialog(QDialog):
         self.execute_model.setEnabled(is_api)
         self.lm_url.setEnabled(is_lm)
         self.lm_model.setEnabled(is_lm)
+        self.openai_model.setEnabled(mode == "openai")
         self.cli_path.setEnabled(is_cli)
 
     def _on_save(self) -> None:
@@ -180,6 +187,8 @@ class SettingsDialog(QDialog):
                 "lm_studio_model": self.lm_model.text().strip()
                 or self._settings.backend.lm_studio_model,
                 "lm_studio_api_key": self._settings.backend.lm_studio_api_key,
+                "openai_model": self.openai_model.text().strip()
+                or self._settings.backend.openai_model,
             },
             "overlay": {
                 "opacity": opacity,

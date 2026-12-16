@@ -5,6 +5,12 @@ places it may transmit or persist your data.
 
 ## Transmitted to the LLM provider
 
+The provider is the one `backend.mode` names: Anthropic (`api`, the default),
+OpenAI (`openai`, sent to `backend.openai_url`, by default
+`https://api.openai.com/v1`), the Claude Code CLI (`cli`), or a local server
+(`lm_studio`, nothing leaves the machine). Each key goes only to its own
+provider.
+
 When you submit a prompt:
 - The prompt text you typed.
 - The current screenshot (downscaled to `screenshot.max_width`, PNG, base64).

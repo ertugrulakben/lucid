@@ -77,6 +77,8 @@ class BackendSettings(BaseModel):
     mode="cli"       → Claude Code CLI subprocess (uses existing subscription).
     mode="lm_studio" → local LM Studio / Ollama / any OpenAI-compatible endpoint.
                        Zero API cost, fully offline. Configure url + model.
+    mode="openai"    → OpenAI API (Chat Completions). Needs the key in the OS
+                       keyring, LUCID_OPENAI_API_KEY or secrets_env_file.
 
     Third-party providers can register themselves through the
     ``lucid.llm.providers`` entry-point group.
@@ -88,6 +90,12 @@ class BackendSettings(BaseModel):
     lm_studio_url: str = "http://localhost:1234/v1"
     lm_studio_model: str = ""  # empty -> use the first model the local server reports
     lm_studio_api_key: str = "lm-studio"  # placeholder (LM Studio ignores it)
+    # OpenAI API (mode="openai"). Claude model names in `model` / `execute_model`
+    # fall back to openai_model, so switching modes needs no other change.
+    openai_url: str = "https://api.openai.com/v1"
+    openai_model: str = "gpt-6.1-terra"
+    # Sent as reasoning_effort; "none" answers at once. Empty leaves it out.
+    openai_reasoning_effort: str = "none"
 
     # Extra free-form fields are tolerated so plugin backends can attach their
     # own config without modifying core. Schema-strict providers should still

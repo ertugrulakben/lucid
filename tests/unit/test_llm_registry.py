@@ -59,8 +59,25 @@ def test_register_and_resolve_custom_provider() -> None:
 
 def test_available_providers_includes_builtins() -> None:
     names = available_providers()
-    for expected in ("anthropic", "api", "cli", "lm_studio"):
+    for expected in ("anthropic", "api", "cli", "lm_studio", "openai"):
         assert expected in names, f"missing built-in provider: {expected}"
+
+
+def test_openai_provider_uses_backend_settings() -> None:
+    settings = _fake_settings(mode="openai")
+    settings.backend.openai_model = "gpt-6.2-sol"
+    settings.backend.openai_url = "https://example.test/v1"
+    settings.backend.openai_reasoning_effort = "low"
+    provider = create_provider_by_name("openai", settings)
+    assert provider.name == "openai"
+    assert provider.model == "gpt-6.2-sol"
+    body = provider.build_request([], system=None, tools=None, max_tokens=10, model=None)
+    assert body["reasoning_effort"] == "low"
+
+
+def test_openai_provider_defaults_when_settings_lack_fields() -> None:
+    provider = create_provider_by_name("openai", _fake_settings(mode="openai"))
+    assert provider.model == "gpt-6.1-terra"
 
 
 def test_create_provider_dispatches_through_registry(monkeypatch: pytest.MonkeyPatch) -> None:
