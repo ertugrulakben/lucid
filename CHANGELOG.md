@@ -2,6 +2,22 @@
 
 All notable changes to Lucid are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.2] - 2026-12-16
+
+### Fixed
+
+- `auto_undo_on_stop` works again: it was read from the `executor` section,
+  where it does not exist, so it never took effect. It is read from the top
+  level, where the setting lives, and is still off by default.
+- When it is on, Ctrl+Z is sent once, and only when a running Execute task is
+  stopped with the Stop button or Esc twice (while voice listening is on). A
+  spoken stop never undoes, so room audio cannot edit your document; nothing is
+  sent when no task is running or during an Answer; and nothing is sent when
+  Lucid's own window is in front, which can happen after a click on the Stop
+  button. Esc twice, while voice listening is on, is the way that always works;
+  without voice listening the Stop button is the only way, and it skips the
+  undo when Lucid's own window is in front.
+
 ## [0.8.1] - 2026-12-16
 
 ### Added
