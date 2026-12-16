@@ -38,10 +38,10 @@ def run_do(
         return 2
 
     from lucid.config.settings import get_settings
+    from lucid.desktop.target import WindowTarget
     from lucid.privacy import redact_params
 
     from .runner import InstantRunner
-    from .target import WindowTarget
 
     settings = get_settings()
     if dry_run:

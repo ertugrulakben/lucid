@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 
+from lucid.desktop.target import WindowInfo, find_window, pick_target
 from lucid.executor.safety import SafetyDecision
-from lucid.instant.target import WindowInfo, find_window, pick_target
 from lucid.llm.schemas import ActionBlock
 
 LUCID_PID = 100

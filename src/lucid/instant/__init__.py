@@ -7,9 +7,11 @@ safety checks as every other action.
 
 * :mod:`lucid.instant.parser`  - phrase to planned actions (pure)
 * :mod:`lucid.instant.lexicon` - the phrases, per language
-* :mod:`lucid.instant.target`  - which window the command is meant for
 * :mod:`lucid.instant.runner`  - safety checks, execution, "again"
 * :mod:`lucid.instant.cli`     - ``lucid do``
+
+Which window the command is meant for is decided in
+:mod:`lucid.desktop.target`.
 
 Importing this package does not import the executor; the runner does.
 """

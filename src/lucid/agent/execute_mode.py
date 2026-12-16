@@ -35,6 +35,7 @@ from collections.abc import Callable, Iterator
 from lucid.capture import ContextSnapshot
 from lucid.config.profile import Profile, pick_profile_snippet
 from lucid.config.settings import Settings
+from lucid.desktop.target import WindowTarget
 from lucid.executor import (
     Actions,
     RetryBudget,
@@ -49,7 +50,6 @@ from lucid.executor.actions import DRY_RUN_PREFIX
 from lucid.executor.verify import diff as state_diff
 from lucid.instant.parser import SKIP_PREFIX as INSTANT_SKIP_PREFIX
 from lucid.instant.runner import InstantRunner
-from lucid.instant.target import WindowTarget
 from lucid.journal import StepJournal
 from lucid.llm.anthropic_client import build_computer_tool
 from lucid.llm.provider import LLMProvider, Message

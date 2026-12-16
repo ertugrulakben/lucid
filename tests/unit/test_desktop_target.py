@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from lucid.instant.target import (
+from lucid.desktop.target import (
     WindowInfo,
     family_from,
     find_element,
@@ -129,7 +129,7 @@ def test_a_parent_whose_start_time_cannot_be_read_is_left_out() -> None:
 
 
 def test_the_real_window_target_is_inert_off_windows(monkeypatch) -> None:
-    from lucid.instant import target as target_mod
+    from lucid.desktop import target as target_mod
 
     monkeypatch.setattr(target_mod.sys, "platform", "linux")
     for target in (target_mod.WindowTarget(), target_mod.WindowTarget(from_terminal=True)):
@@ -151,7 +151,7 @@ def test_the_real_window_target_is_inert_off_windows(monkeypatch) -> None:
 def test_only_this_process_and_the_terminal_of_a_command_line_run_are_lucids(
     monkeypatch,
 ) -> None:
-    from lucid.instant import target as target_mod
+    from lucid.desktop import target as target_mod
 
     me = os.getpid()
     monkeypatch.setattr(target_mod.WindowTarget, "available", lambda self: True)
@@ -170,7 +170,7 @@ def test_only_this_process_and_the_terminal_of_a_command_line_run_are_lucids(
 
 
 def test_the_terminal_is_known_by_its_console_and_by_who_started_lucid(monkeypatch) -> None:
-    from lucid.instant import target as target_mod
+    from lucid.desktop import target as target_mod
 
     monkeypatch.setattr(target_mod, "_console_root_window", lambda: 70)
     monkeypatch.setattr(target_mod, "_launcher_pids", lambda: {300, 301})

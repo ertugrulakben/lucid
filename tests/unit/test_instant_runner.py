@@ -6,9 +6,9 @@ window list are the stand-ins from ``instant_fakes``.
 
 from __future__ import annotations
 
+from lucid.desktop.target import WindowInfo
 from lucid.executor.actions import Actions
 from lucid.instant.runner import InstantRunner, failed
-from lucid.instant.target import WindowInfo
 
 from .instant_fakes import (
     EDITOR_WINDOW,

@@ -1,4 +1,8 @@
-"""Which window an instant command is meant for.
+"""Which window a command is meant for.
+
+Instant commands were the first to need this, and the rules below are written
+from their side; the module lives in :mod:`lucid.desktop` so that other paths
+can use the same rules.
 
 By the time an instant command runs, the keyboard focus is usually on Lucid
 itself: the overlay the request was typed into, or the terminal that started
@@ -34,7 +38,7 @@ from typing import Any
 
 from lucid.textfold import fold_key
 
-log = logging.getLogger("lucid.instant.target")
+log = logging.getLogger("lucid.desktop.target")
 
 # The shell owns the desktop, the taskbar and every File Explorer window. It is
 # an ancestor of anything started from the Start menu, so the walk stops there:

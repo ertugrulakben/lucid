@@ -128,8 +128,8 @@ def test_delay_is_capped(capsys, desktop_spy, monkeypatch) -> None:
 
 def _stand_ins(monkeypatch, target, asked: list[bool] | None = None) -> list:
     """Make ``run_do`` build its runner on a made-up desktop; returns the executors it made."""
+    from lucid.desktop import target as target_mod
     from lucid.instant import runner as runner_mod
-    from lucid.instant import target as target_mod
 
     from .instant_fakes import FakeSafety, RecordingActions
 
@@ -166,7 +166,7 @@ def test_the_terminal_the_command_was_typed_into_is_told_apart(
 
 
 def test_a_named_window_gets_the_command(capsys, desktop_spy, monkeypatch) -> None:
-    from lucid.instant.target import WindowInfo
+    from lucid.desktop.target import WindowInfo
 
     from .instant_fakes import EDITOR_WINDOW, LUCID_WINDOW, FakeTarget
 

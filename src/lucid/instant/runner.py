@@ -11,7 +11,7 @@ A model-planned step has a screenshot to check itself against; an instant
 command has none. So the runner settles two things on its own:
 
 * Before the first action it hands the keyboard focus back to the window the
-  user was working in (see ``lucid.instant.target``), and it sends nothing
+  user was working in (see ``lucid.desktop.target``), and it sends nothing
   when it cannot tell which window that is.
 * ``switch to <name>`` is answered from the real window list, and
   ``click "<name>"`` from the accessibility tree of the target window alone,
@@ -27,13 +27,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from lucid.config.settings import Settings
+from lucid.desktop.target import WindowInfo, WindowTarget
 from lucid.executor.actions import DRY_RUN_PREFIX, Actions
 from lucid.executor.safety import SafetyGuard
 from lucid.llm.schemas import ActionBlock
 from lucid.privacy import redact_params
 
 from .parser import InstantCommand, ParseOptions, parse, smaller
-from .target import WindowInfo, WindowTarget
 
 log = logging.getLogger("lucid.instant")
 
