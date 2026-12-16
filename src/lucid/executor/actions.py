@@ -11,6 +11,7 @@ from typing import Any
 from lucid.clipboard import copy_private
 from lucid.config.settings import Settings
 from lucid.desktop.target import WindowTarget
+from lucid.executor.uia_activate import activate
 from lucid.known_apps import launch_target, resolve_app
 from lucid.llm.schemas import ActionBlock
 from lucid.privacy import redact_params
@@ -313,8 +314,11 @@ class Actions:
         This is the most reliable way to hit a button: we walk the live
         accessibility tree from the foreground window, find the first
         element whose name matches the requested substring (case-insensitive),
-        optionally filter by role, and click the centre of its bounding
-        rectangle. No guessing, no screenshot math.
+        optionally filter by role, and use it. A plain left click goes through
+        the control's own UI Automation pattern (Invoke, Toggle, Select, ...;
+        see :mod:`lucid.executor.uia_activate`), with a click on the centre of
+        its bounding rectangle as the fallback; right, middle and double clicks
+        are mouse clicks. No guessing, no screenshot math.
         """
         name = (params.get("element_name") or params.get("name") or "").strip().lower()
         role_filter = (params.get("element_role") or params.get("role") or "").strip().lower()
@@ -370,12 +374,19 @@ class Actions:
         if match["node"] is None:
             return f"no element matching name={name!r}"
 
-        rect = match["node"].BoundingRectangle
+        node = match["node"]
+        rect = node.BoundingRectangle
         cx = (rect.left + rect.right) // 2
         cy = (rect.top + rect.bottom) // 2
-        pyautogui.moveTo(cx, cy, duration=0.05)
-        pyautogui.click(button=button, clicks=clicks)
-        return f"clicked {match['name']!r} at {cx},{cy}"
+
+        def mouse_click() -> str:
+            pyautogui.moveTo(cx, cy, duration=0.05)
+            pyautogui.click(button=button, clicks=clicks)
+            return f"clicked {match['name']!r} at {cx},{cy}"
+
+        if button == "left" and clicks == 1:
+            return activate(node, match["name"], mouse_click)
+        return mouse_click()
 
     def _scroll_into_view(self, params: dict[str, Any]) -> str:
         """Scroll until a named element is within the visible area, then stop.

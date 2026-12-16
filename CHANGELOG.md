@@ -4,6 +4,18 @@ All notable changes to Lucid are documented here. Format follows [Keep a Changel
 
 ## [0.8.4] - Unreleased
 
+### Added
+
+- In Execute, a plain left `click_element` presses the control through its
+  own UI Automation pattern instead of moving the mouse: Invoke, then Toggle,
+  SelectionItem, Expand (only while collapsed), the focus for a text field,
+  and the control's named default action. A click on its centre is the
+  fallback. The result names the pattern used (`invoked 'Save' (Invoke)`). An
+  Invoke that has not returned after 2 seconds (a dialog it opened, for
+  example) is reported as invoked and is not pressed again. Right, middle and
+  double clicks by name stay mouse clicks, and instant commands and the
+  registered action still click with the mouse.
+
 ### Changed
 
 - The registered `focus_window` and `click_element` actions (the action
