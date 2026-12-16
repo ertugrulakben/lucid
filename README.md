@@ -44,6 +44,8 @@ Browser actions need a one-time Chromium download, whichever install you chose:
 uv run python -m playwright install chromium
 ```
 
+Voice mode needs the `voice` extra (`uv sync --extra voice`, also part of `--all-extras`) and a speech model downloaded once; see [docs/voice.md](docs/voice.md).
+
 ### 2. Configure
 
 Copy the profile template and fill in your details:
@@ -93,6 +95,14 @@ See what Lucid would do before it does it. `lucid exec --dry-run "..."` asks the
 
 ### Step timings
 Every recorded step notes where its time went: waiting for the model, the safety check, the action itself, and observing the result. `lucid timings` prints the latest run step by step, with the total, share, median and 95th percentile per phase, so "why was that slow" gets a measured answer.
+
+### Voice mode (optional extra)
+Talk instead of typing. Turn listening on with the microphone button or `Ctrl+Alt+Space`; every sentence is turned into text on your computer when you pause and sent without Enter (Execute mode waits for Enter, see below), and the chat shows what was heard. Say "stop" to stop the running task, or a new sentence to change course; press Esc twice to stop listening and the task together. Short replies are read aloud with the Windows voices. Push-to-talk (`voice.mode: push_to_talk`) is the second mode: hold the button, the text lands in the prompt, Enter sends it. Off by default (`voice.enabled`).
+
+- **Privacy.** While listening is on, every sentence the microphone picks up is turned into text and sent to the selected model, like a typed prompt: turn it off in meetings or when someone else is talking. No audio is recorded: speech stays in memory until it is text and is never written to disk or the log.
+- **Room audio.** A voice from a speaker or the next desk can be heard as a command. In Execute mode spoken sentences wait for Enter (`voice.auto_send_execute: false`), and a confirmation cannot be given by voice (`voice.confirm_by_voice: false`).
+
+Setup, settings and limits: [docs/voice.md](docs/voice.md).
 
 ### Native screenshot to clipboard
 Forget `PrintScreen`/`Win+Shift+S` dances. `screenshot_to_clipboard` captures the screen (or a specific monitor, or a region) directly into the Windows clipboard as a DIB. Paste it into Photoshop, Word, Outlook, any app that accepts an image - zero UI flicker.
@@ -201,6 +211,7 @@ servers:
 - Password fields auto-detected; screenshots suppressed for blacklisted window titles.
 - Destructive commands in typed text (`rm -rf`, `del /q`, `format C:`, `DROP TABLE`, `DELETE FROM`), Ctrl+Shift+Delete / Ctrl+Alt+Delete and typing into a password field trigger a modal - **Deny / Allow / Always this session**.
 - `Ctrl+Shift+K` kill switch stops the loop within 500 ms.
+- Voice mode cannot confirm a risky action unless `voice.confirm_by_voice` is on, and then only once; a spoken "no" or "stop" always denies. Spoken Execute requests wait for Enter unless `voice.auto_send_execute` is on.
 - Dry run (`--dry-run`, `executor.dry_run`) reports actions without sending them.
 - `open_app` starts only apps and folders from a fixed table plus your own `apps` setting, never a command line.
 - `auto_undo_on_stop` is meant to send Ctrl+Z to the foreground window when you press Stop; in 0.7.0 the setting is not read, so it has no effect.
@@ -302,6 +313,16 @@ overlay:
   halo_duration_ms: 450
   halo_radius_px: 48
 
+voice:                             # needs the voice extra (docs/voice.md)
+  enabled: false
+  mode: "continuous"               # or "push_to_talk"
+  toggle_hotkey: "ctrl+alt+space"
+  language: ""                     # UI language; "tr,en" if you speak both
+  model: "small"                   # or "medium" (more accurate, slower)
+  speak_replies: true
+  auto_send_execute: false         # Execute: spoken sentences wait for Enter
+  confirm_by_voice: false          # confirmations need a click or key
+
 browser:                           # needs the browser extra (see Install)
   enabled: false
   headless: false
@@ -342,6 +363,7 @@ ui/
   ├ prompt_bar          input + mode picker + attachment bar + action log
   ├ step_gallery        Step Gallery panel + detail dialog
   ├ thought_chain       ThoughtChain bounded-deque viewer
+  ├ voice_input         voice mode controller (listening, push-to-talk, replies)
   └ cursor_halo         click-through halo flash widget
 agent/
   ├ answer_mode         vision Q&A, streaming, no actions
@@ -366,6 +388,7 @@ scheduler/              cron/every/at/in + kernel-kill buffer + toast callback
 memory/                 SQLite (facts / files / task_patterns)
 journal/                per-session WebP + JSONL store for Step Gallery
 mcp/                    optional bridge: stdio MCP servers → Lucid actions
+voice/                  optional: microphone, sentence detection, local speech-to-text, spoken replies
 recorder/               pynput-based event recorder + workflow JSON
 replayer/               semantic replay via live screen re-planning
 templates/              7 ship-in workflows (send_gmail, excel_new_sheet, …)

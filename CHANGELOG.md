@@ -2,6 +2,54 @@
 
 All notable changes to Lucid are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - Unreleased
+
+### Added
+
+- Voice mode (optional extra `lucid[voice]`, off by default with
+  `voice.enabled: false`). Continuous listening is the default: the microphone
+  button or `voice.toggle_hotkey` (`ctrl+alt+space`) turns the microphone on, each
+  sentence is turned into text locally when you pause and sent to the active
+  mode without Enter, and the chat shows it as `You (voice): ...`. Saying only
+  "stop", "dur", "durdur" or "iptal" works like the Stop button; any other
+  sentence replaces the running task, as a typed prompt does. Push-to-talk is
+  the second mode (`voice.mode: push_to_talk`): hold the button, or `F9` in the
+  prompt, and the text lands in the prompt for Enter. See `docs/voice.md`.
+- Listening turns off with the button, the shortcut, Esc pressed twice within a
+  second (which also stops the running task) or after
+  `voice.idle_off_minutes` (10) without speech. While the microphone is open
+  the button is highlighted and the tray icon carries a red dot. The double-Esc
+  watch exists only while listening, reads Esc alone and never holds the key
+  back from the focused window.
+- Spoken replies: when the last prompt was spoken, the first two sentences of
+  the reply are read aloud with the Windows voices through Qt's own
+  text-to-speech (`voice.speak_replies`). The microphone is muted while Lucid
+  speaks. Without a voice for the language, nothing is read and the status
+  line says so.
+- The microphone is opened with a five second limit: a driver that never
+  answers is reported on the status line instead of freezing the overlay,
+  and if it opens later it is closed at once.
+- Speech-to-text runs locally with faster-whisper on the Systran `small`
+  (default) or `medium` model. The model is opened from the local cache only;
+  Lucid downloads it itself only with `voice.allow_download: true`. Sentences
+  the model typically makes up from noise or silence are dropped.
+  `voice.language` follows the UI language; `tr,en` lets people who speak both
+  be understood without the model mistaking a short command for a third
+  language.
+
+### Security
+
+- A confirmation dialog cannot be allowed by voice: audio from a speaker, a
+  video or a meeting could say "yes". A spoken "no", "deny", "hayır" or a stop
+  word denies it; with `voice.confirm_by_voice: true` a spoken "yes" allows the
+  action once, never for the whole session.
+- In Execute mode a spoken sentence waits in the prompt for Enter unless
+  `voice.auto_send_execute` is on (off by default), so room audio cannot start
+  an action that needs no confirmation.
+- Speech is never written to disk, the log, the Step Gallery or a workflow; the
+  log keeps durations and text lengths only. Every sentence heard while
+  listening is sent to the model as prompt text; `docs/privacy.md` says so.
+
 ## [0.7.0] - 2026-12-15
 
 ### Security

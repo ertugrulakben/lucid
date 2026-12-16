@@ -18,6 +18,11 @@ When a teach-mode recording is summarised, the recorded workflow is sent too
 (trimmed to 20 kB): clicks, key presses and the characters typed while
 recording, except in password fields (see Workflows below).
 
+In voice mode (off by default) every sentence the microphone picks up while
+listening is turned into text on your computer and sent as the prompt text,
+the same as typing it. Audio is never sent. Turn listening off in meetings or
+when someone else is talking. See [voice.md](voice.md).
+
 ## Never transmitted
 
 - API keys (stored in the OS keyring; never included in prompts or logs).
@@ -26,6 +31,11 @@ recording, except in password fields (see Workflows below).
   masked characters. A password you write into your prompt is sent with the
   prompt, and the model sees the text it types.
 - Any window whose title matches `screenshot.blacklist_titles`.
+- Microphone audio. Voice mode keeps speech in memory until it is text; it is
+  never written to disk, to `lucid.log`, to the Step Gallery or to a workflow,
+  and the log records only durations and text lengths. The speech model is
+  opened from the local cache and downloaded only when you ask for it
+  (`voice.allow_download`).
 
 ## Persisted locally
 
