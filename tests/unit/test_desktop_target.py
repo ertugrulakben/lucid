@@ -253,13 +253,18 @@ def _node(
     rect: tuple[int, int, int, int] | None = (0, 0, 10, 10),
     children=(),
     offscreen: bool = False,
+    kind: str = "",
 ):
     box = None
     if rect is not None:
         box = SimpleNamespace(left=rect[0], top=rect[1], right=rect[2], bottom=rect[3])
     kids = list(children)
     return SimpleNamespace(
-        Name=name, BoundingRectangle=box, GetChildren=lambda: kids, IsOffscreen=offscreen
+        Name=name,
+        BoundingRectangle=box,
+        GetChildren=lambda: kids,
+        IsOffscreen=offscreen,
+        ControlTypeName=kind,
     )
 
 
@@ -350,6 +355,31 @@ def test_a_name_that_is_there_twice_is_not_guessed_at() -> None:
         "window", children=[_node("Delete", (0, 0, 40, 20)), _node("Delete", (0, 0, 40, 20))]
     )
     assert find_element(stacked, "Delete") == (20, 10)
+
+
+def test_a_role_narrows_the_search_to_controls_of_that_type() -> None:
+    root = _node(
+        "window",
+        children=[
+            _node("Save", (0, 0, 40, 20), kind="MenuItemControl"),
+            _node("Save", (400, 0, 440, 20), kind="ButtonControl"),
+        ],
+    )
+    assert find_element(root, "Save") is None
+    assert find_element(root, "Save", role="button") == (420, 10)
+    assert find_element(root, "Save", role=" MenuItem ") == (20, 10)
+    assert find_element(root, "Save", role="checkbox") is None
+    # An empty role is no role.
+    assert find_element(root, "Save", role="") is None
+
+    # The label inside a button is not a button: the button is what is found.
+    button = _node(
+        "Save",
+        (100, 100, 180, 130),
+        kind="ButtonControl",
+        children=[_node("Save", (120, 108, 160, 122), kind="TextControl")],
+    )
+    assert find_element(_node("window", children=[button]), "Save", role="button") == (140, 115)
 
 
 def test_a_control_scrolled_out_of_view_is_passed_over() -> None:

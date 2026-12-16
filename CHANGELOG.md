@@ -2,6 +2,19 @@
 
 All notable changes to Lucid are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.4] - Unreleased
+
+### Changed
+
+- The registered `focus_window` and `click_element` actions (the action
+  registry behind `lucid actions list`) now find and focus windows by the
+  rules instant commands follow. A window is found when the text starts a
+  word of its title, never one of Lucid's own, and a focus Windows refuses is
+  an error. A control is found only inside the target window, by its whole
+  name (plus the optional role), and only when it is there once; it is not
+  clicked when another window covers it. The Execute loop does not go through
+  these actions.
+
 ## [0.8.3] - 2026-12-16
 
 ### Fixed

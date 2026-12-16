@@ -134,6 +134,8 @@ def find_element(
     name: str,
     max_depth: int = _MAX_ELEMENT_DEPTH,
     max_elements: int = _MAX_ELEMENTS,
+    *,
+    role: str | None = None,
 ) -> tuple[int, int] | None:
     """Centre of the one element under ``root`` whose accessible name is ``name``.
 
@@ -150,6 +152,10 @@ def find_element(
     the one used. A control that only sits under another in the tree (a
     folder listed under a folder of the same name) is a second one.
 
+    ``role``, when given, has to be part of the control's type name as well
+    ("button" for a ButtonControl), case aside. Only controls of that type
+    count, so a name that is there twice can be there once with its role.
+
     None when the name is not there, when it is there in more than one
     place, and when the tree cannot be read in full: more than
     ``max_elements`` controls or ``max_depth`` levels, or a control that
@@ -158,8 +164,9 @@ def find_element(
     wanted = fold_key(name)
     if not wanted:
         return None
+    kind = (role or "").strip().lower() or None
     try:
-        return _only_place(root, wanted, max_depth, max_elements)
+        return _only_place(root, wanted, max_depth, max_elements, kind)
     except _UnreadableError:
         # Part of the tree stays unread, so "only once" cannot be said.
         return None
@@ -173,7 +180,7 @@ _Box = tuple[int, int, int, int]
 
 
 def _only_place(
-    root: Any, wanted: str, max_depth: int, max_elements: int
+    root: Any, wanted: str, max_depth: int, max_elements: int, kind: str | None = None
 ) -> tuple[int, int] | None:
     found: list[_Box] = []
     holds_another: set[int] = set()
@@ -186,7 +193,7 @@ def _only_place(
         below: list[tuple[Any, int | None]] = []
         for node, outer in level:
             under = outer
-            if fold_key(_node_name(node)) == wanted:
+            if fold_key(_node_name(node)) == wanted and (kind is None or kind in _node_kind(node)):
                 box = _node_box(node)
                 if box is not None:
                     if outer is not None and _within(box, found[outer]):
@@ -214,6 +221,14 @@ def _children(node: Any) -> list[Any]:
 def _node_name(node: Any) -> str:
     try:
         return str(getattr(node, "Name", "") or "")
+    except Exception as exc:
+        raise _UnreadableError from exc
+
+
+def _node_kind(node: Any) -> str:
+    """The control's type name in lower case ("buttoncontrol")."""
+    try:
+        return str(getattr(node, "ControlTypeName", "") or "").lower()
     except Exception as exc:
         raise _UnreadableError from exc
 
@@ -354,13 +369,16 @@ class WindowTarget:
             log.debug("center query failed: %s", exc)
             return None
 
-    def element_center(self, hwnd: int, name: str) -> tuple[int, int] | None:
+    def element_center(
+        self, hwnd: int, name: str, role: str | None = None
+    ) -> tuple[int, int] | None:
         """Centre of the one element named ``name`` inside the window ``hwnd``.
 
         The search never leaves that window. An instant command has no
         screenshot to check a match against, so a button with the same name
         in another app, or on Lucid's own overlay, must not be found. None
-        when the window has no such element, or more than one.
+        when the window has no such element, or more than one. ``role`` as
+        in :func:`find_element`.
         """
         if sys.platform != "win32":
             return None
@@ -371,7 +389,7 @@ class WindowTarget:
         except Exception as exc:
             log.debug("accessibility root unavailable: %s", exc)
             return None
-        return find_element(root, name) if root is not None else None
+        return find_element(root, name, role=role) if root is not None else None
 
     # ------------------------------ actions ------------------------------ #
 

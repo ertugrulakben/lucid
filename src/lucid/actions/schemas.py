@@ -13,12 +13,12 @@ from pydantic import BaseModel, Field
 
 
 class FocusWindowParams(BaseModel):
-    title: str = Field(..., min_length=1, description="Substring of the target window title.")
+    title: str = Field(..., min_length=1, description="Start of a word in the target window title.")
     case_sensitive: bool = False
 
 
 class ClickElementParams(BaseModel):
-    name: str = Field(..., min_length=1, description="Accessibility name substring.")
+    name: str = Field(..., min_length=1, description="Accessibility name, matched as a whole.")
     role: Optional[str] = Field(None, description="Optional role filter (Button, MenuItem, ...).")
 
 

@@ -52,6 +52,7 @@ class FakeTarget:
         self._available = available
         self.focused: list[int] = []
         self.looked_up: list[tuple[int, str]] = []
+        self.roles: list[str | None] = []
 
     def available(self) -> bool:
         return self._available
@@ -86,8 +87,9 @@ class FakeTarget:
     def center(self, hwnd: int) -> Point | None:
         return self._centers.get(hwnd)
 
-    def element_center(self, hwnd: int, name: str) -> Point | None:
+    def element_center(self, hwnd: int, name: str, role: str | None = None) -> Point | None:
         self.looked_up.append((hwnd, name))
+        self.roles.append(role)
         return self._elements.get((hwnd, name))
 
     def focus(self, hwnd: int, settle_seconds: float = 0.0) -> bool:
