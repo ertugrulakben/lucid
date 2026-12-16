@@ -18,7 +18,7 @@ Three modes, one prompt bar (Ctrl+1/2/3 to switch, or Tab to cycle):
 | --- | --- | --- |
 | **Answer** | Vision Q&A over the current screen. No actions, just text. | "What's this error?", "Write a formula for column D", "Summarise this PDF." |
 | **Teach** | Record a task once with mouse + keyboard, save as a **named workflow** with variables. Every replay re-plans against the live screen. | Invoice creation, data entry, anything repetitive. |
-| **Execute** | Full autonomy: Claude drives the desktop. 16+ native actions - click, type, drag, focus window, click by label, file-dialog paste, screenshot to clipboard, shell peek, captcha solver. Optional: 8 Playwright browser actions and any number of MCP-bridged tools. | "Open Gmail and send X to Y", "Find all PDFs and zip them", "Open Excel and fill these rows". |
+| **Execute** | Full autonomy: Claude drives the desktop. 16+ native actions - click, type, drag, focus window, open app by name, click by label, file-dialog paste, screenshot to clipboard, shell peek, captcha solver. Optional extras register 8 Playwright browser actions and MCP-bridged tools, but in 0.7.0 the Execute loop cannot call them yet (see below). | "Open Gmail and send X to Y", "Find all PDFs and zip them", "Open Excel and fill these rows". |
 
 ---
 
@@ -49,6 +49,7 @@ uv run python -m playwright install chromium
 Copy the profile template and fill in your details:
 
 ```powershell
+mkdir data
 copy profile.example.yaml data\profile.yaml
 notepad data\profile.yaml
 ```
@@ -82,7 +83,7 @@ Claude prefers labelled interactions: `click_element "Send"`, `focus_window "Gma
 ```powershell
 lucid do "scroll down 5"
 lucid do "yeni sekme aç"
-lucid do --list        # every phrase
+lucid do --list        # one example per command
 ```
 
 Before sending keys Lucid hands the focus back to the window you were using and refuses if it cannot tell which one that is. Each command passes the same safety check as a model-planned action, and in the overlay and `lucid exec` a workflow you saved under the same words still comes first. Details and the full phrase table: [docs/instant-commands.md](docs/instant-commands.md).
@@ -127,7 +128,7 @@ When a task finishes, Lucid raises a Windows toast (success, timeout, or failure
 Paste a screenshot with `Ctrl+V` or click `📎 Attach image`. Claude sees your reference when planning. "Make my presentation look like this" - drop the image, describe the goal.
 
 ### Long-task resilient mode
-Complex multi-step jobs get `--resilient`: 10× timeout (600 s default), 200-step budget, `[LONG-TASK MODE]` prefix that tells Claude to checkpoint every sub-goal. Combined with scheduler: kernel-level wall-clock kill as backstop.
+Complex multi-step jobs get `--resilient`: a 600 s timeout instead of 180 s, a 200-step budget instead of 50, and a `LONG-TASK MODE` prefix that tells Claude to complete every sub-goal before it stops. Combined with scheduler: kernel-level wall-clock kill as backstop.
 
 ### User profile (no hardcoded data)
 Lucid reads `data/profile.yaml` for who-you-are context - name, email, default browser, frequent folders, signature block, knowledge-source pointers. Nothing committed to git. A new user clones the repo, copies `profile.example.yaml`, and Lucid personalises itself without a single code change.
@@ -141,7 +142,7 @@ SQLite store under `data/memory.db` records three kinds of fact:
 Each new task retrieves the BM25-top-K relevant patterns and injects them as context. Lucid gets smarter per user, per day.
 
 ### Captcha solver (user-authorised)
-For captchas on accounts you own: detect reCAPTCHA v2 / Cloudflare Turnstile / image / audio, then hierarchical solve - checkbox → image-challenge via vision → audio → user-hand-off modal. Rate-limited (10/h default), opt-in, disabled for scheduled tasks.
+For captchas on accounts you own: detect reCAPTCHA v2 / Cloudflare Turnstile and other captcha elements in the accessibility tree, click the reCAPTCHA checkbox or focus the Turnstile frame, and leave image and audio challenges to you (solving them automatically is not implemented yet). Rate-limited (10/h default), on by default (`captcha.enabled`), disabled for scheduled tasks.
 
 ### Discoverable UI
 The overlay has toolbar buttons for one-click access to the features users keep asking "where is X":
@@ -162,7 +163,7 @@ The model's narration and its tool-use plans land in a dedicated panel so you ca
 A tiny coloured ring flashes at the click point the moment Lucid fires a coordinate action - blue for left click, orange for right click, purple for double click, green for drag, pink for type/key. 450 ms fade, click-through, multi-monitor aware. Off in `settings.overlay.cursor_halo: false` if you don't want it during screencasts.
 
 ### Browser actions (Playwright, optional extra)
-With `lucid[browser]` installed and `settings.browser.enabled: true`, the model gains a DOM-level path for web work instead of pixel-clicking through Chrome:
+With the `browser` extra installed, Lucid registers eight DOM-level actions for web work (they show up in `lucid actions list`); with `settings.browser.enabled: true` the Execute system prompt names them as well. **Not available to the model in 0.7.0:** the `computer` tool it plans with offers a fixed action list without them, and the Execute loop answers a `browser_*` call with `unsupported action`.
 
 | Action | What it does |
 | --- | --- |
@@ -178,7 +179,7 @@ With `lucid[browser]` installed and `settings.browser.enabled: true`, the model 
 One shared Chromium context per Execute run; `ExecuteMode.reset()` and the tray's quit handler always close it cleanly.
 
 ### MCP bridge (Model Context Protocol, optional extra)
-With `lucid[mcp]` installed and `settings.mcp.enabled: true`, Lucid spawns every server listed in `data/mcp_servers.yaml` as a stdio subprocess and registers each advertised tool as a Lucid action named `mcp_<server>_<tool>`. The model sees them next to the built-in actions in the same `computer` tool channel. Copy `mcp_servers.example.yaml` → `data/mcp_servers.yaml` and edit:
+With the `mcp` extra installed and `settings.mcp.enabled: true`, the tray app spawns every enabled server listed in `data/mcp_servers.yaml` as a stdio subprocess and registers each advertised tool as a Lucid action named `mcp_<server>_<tool>`. The Execute system prompt lists these names, but **in 0.7.0 the model cannot call them**: they are not in the `computer` tool's action list, and the Execute loop does not dispatch them. Copy `mcp_servers.example.yaml` → `data/mcp_servers.yaml` and edit:
 
 ```yaml
 servers:
@@ -198,11 +199,11 @@ servers:
 
 ### Safety
 - Password fields auto-detected; screenshots suppressed for blacklisted window titles.
-- Destructive actions (send / delete / format / drop / pay) trigger a modal - **Deny / Allow / Always this session**.
+- Destructive commands in typed text (`rm -rf`, `del /q`, `format C:`, `DROP TABLE`, `DELETE FROM`), Ctrl+Shift+Delete / Ctrl+Alt+Delete and typing into a password field trigger a modal - **Deny / Allow / Always this session**.
 - `Ctrl+Shift+K` kill switch stops the loop within 500 ms.
 - Dry run (`--dry-run`, `executor.dry_run`) reports actions without sending them.
 - `open_app` starts only apps and folders from a fixed table plus your own `apps` setting, never a command line.
-- Optional `auto_undo_on_stop`: pressing Stop sends Ctrl+Z to the foreground window.
+- `auto_undo_on_stop` is meant to send Ctrl+Z to the foreground window when you press Stop; in 0.7.0 the setting is not read, so it has no effect.
 - Scheduled tasks pass through the same safety stack; destructive prompts are auto-denied in headless context by default.
 
 ---
@@ -211,7 +212,7 @@ servers:
 
 ```
 lucid                               # tray + hotkey (default)
-lucid exec "<task>"                 # headless Execute, exit 0/1/124
+lucid exec "<task>"                 # headless Execute, exit 0/1/2/124
 lucid exec --resilient "..."        # long-task mode: 600 s + 200 steps budget
 lucid exec --image ref.png "..."    # with a reference image
 lucid exec --template send_gmail --var to=x@y.com --var subject="Hi"
@@ -251,7 +252,7 @@ provider: "anthropic"
 model: "claude-opus-4-7"          # Answer
 execute_model: "claude-sonnet-4-6" # Execute (faster + cheaper)
 capture_a11y: true
-auto_undo_on_stop: false
+auto_undo_on_stop: false          # no effect in 0.7.0 (see Safety)
 
 backend:
   mode: "api"                      # or "cli" (uses your Claude Code subscription)
@@ -259,10 +260,10 @@ backend:
 safety:
   destructive_confirm: true
   kill_switch_hotkey: "ctrl+shift+k"
-  pause_seconds: 0.15
+  pause_seconds: 0.1
 
 executor:
-  retry_max_attempts: 2
+  retry_max_attempts: 3
   step_timeout_seconds: 30
   dry_run: false                   # true: report every action, send nothing
 
@@ -351,7 +352,7 @@ executor/
   ├ actions             16+ native actions (click_element, file_dialog_paste, …)
   ├ retry               fingerprint + near-dup + loop detector
   ├ verify              focus + observable-change check after each action
-  ├ file_dialog         Win32 #32770 dialog automation (Ctrl+L + paste path)
+  ├ file_dialog         Win32 #32770 dialog automation (file-name field + paste path)
   ├ safety              destructive-action modal + kill switch
   └ ocr                 EasyOCR fallback (optional extra)
 actions/
@@ -368,7 +369,7 @@ mcp/                    optional bridge: stdio MCP servers → Lucid actions
 recorder/               pynput-based event recorder + workflow JSON
 replayer/               semantic replay via live screen re-planning
 templates/              7 ship-in workflows (send_gmail, excel_new_sheet, …)
-config/                 pydantic-settings + keyring + profile loader
+config/                 pydantic + YAML settings + keyring + profile loader
 ```
 
 Everything persistent lives under `data/` at the repo root (portable - no `%APPDATA%` leak). `data/` is git-ignored.
@@ -381,7 +382,7 @@ PRs welcome. Before sending:
 
 ```powershell
 uv sync --extra dev --extra mcp --extra browser
-uv run pytest -q                   # 200+ tests, should be green
+uv run pytest -q                   # 690+ tests, should be green
 uv run ruff check .                # lint
 uv run mypy src                    # types (blocking in CI)
 uv run pre-commit run --all-files  # lint + format + spelling
