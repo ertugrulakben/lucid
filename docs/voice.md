@@ -141,15 +141,15 @@ voice:
   push_to_talk_key: F9        # push-to-talk: hold while the overlay has focus
   language: ""                # "" follows the UI language (tr/en); "auto" detects;
                               # "tr,en" detects between Turkish and English only
-  model: small                # small | medium (Systran faster-whisper models)
+  model: small                # small | medium | large-v3 (Systran faster-whisper models)
   end_silence_ms: 800         # pause that ends a sentence
   max_seconds: 60             # longest sentence (or push-to-talk press)
   idle_off_minutes: 10        # silence before listening turns off; 0 = never
   speak_replies: true         # read the short form of the reply aloud
   auto_send_execute: false    # Execute: send spoken sentences without Enter
   confirm_by_voice: false     # allow a confirmation once by voice
-  device: cpu                 # cpu | cuda
-  compute_type: int8          # int8 on CPU; float16 on a GPU
+  device: cpu                 # cpu | cuda (NVIDIA card, see below)
+  compute_type: int8          # int8 on CPU; int8_float16 or float16 on a card
   allow_download: false       # let Lucid download a missing model itself
 ```
 
@@ -160,8 +160,55 @@ If you speak more than one language, prefer a list such as `tr,en` over
 language. `medium` is more accurate in Turkish but about two and a half times
 slower on the CPU.
 
-`device: cuda` runs the model on an NVIDIA graphics card when the CUDA
-libraries the speech engine needs are installed; otherwise use `cpu`.
+## On an NVIDIA graphics card (Windows)
+
+On a card the larger models answer faster than `small` does on the
+processor. On one test computer (RTX 4080 SUPER) `large-v3` with
+`int8_float16` turned a sentence into text in about a quarter of a second and
+used about 1.7 GB of graphics memory; on the processor the same model took
+about 4.7 seconds per sentence.
+
+1. Install the CUDA libraries together with the voice extra:
+
+   ```powershell
+   uv sync --extra voice --extra voice-cuda
+   ```
+
+   `voice-cuda` adds NVIDIA's cuBLAS, and NVRTC which cuBLAS requires, as
+   Python packages (about 0.9 GB on disk). They are under NVIDIA's own
+   licence, not an open source one. Name both
+   extras every time: `uv sync` removes packages of an extra you leave out. On
+   Windows `uv sync --all-extras` installs them too. The NVIDIA driver must be
+   installed; the CUDA Toolkit is not needed.
+
+2. Download the model once (3.09 GB):
+
+   ```powershell
+   uv run python -c "from faster_whisper.utils import download_model; download_model('large-v3')"
+   ```
+
+3. Set the model and the card in `data/settings.yaml` and restart Lucid:
+
+   ```yaml
+   voice:
+     model: large-v3
+     device: cuda
+     compute_type: int8_float16
+   ```
+
+   `float16` is also possible but needs at least the size of the model file in
+   graphics memory; `int8_float16` needs about half of it.
+
+With `device: cuda` Lucid puts the `bin` folders of these packages (and of
+cuDNN, if you installed it by hand) on its own `PATH` before the model loads.
+The system
+`PATH`, the registry and other programs are not changed.
+
+If the model cannot run on the card (no NVIDIA driver, the extra not
+installed, not enough graphics memory), Lucid loads it on the processor with
+`int8`, writes one line to the log with the error name and, if the error names
+one, the missing library file, and says so once on the status line. `large-v3` is slow on the processor; until the card works, use
+`small` or `medium` with `device: cpu`.
 
 ## Not in this version
 
@@ -179,4 +226,6 @@ libraries the speech engine needs are installed; otherwise use `cpu`.
 | The speech model is not on this computer | Download it (step 2 above) or set `voice.allow_download: true`. |
 | The microphone could not be opened | Check Windows Settings, Privacy & security, Microphone, and the default input device. Lucid also shows this when the device does not open within five seconds, instead of freezing; unplugging and reconnecting a USB or webcam microphone usually helps. |
 | No system voice for this language | Add a voice in Windows, or set `voice.speak_replies: false`. |
-| Speech could not be turned into text, with `device: cuda` | The GPU needs the CUDA 12 cuBLAS and cuDNN 9 libraries, which are not part of the voice extra. Set `voice.device: cpu` and `voice.compute_type: int8`, then restart Lucid. |
+| The graphics card could not be used; speech runs on the processor | Install the libraries with `uv sync --extra voice --extra voice-cuda` and check the NVIDIA driver; the log line `could not run on cuda (...)` names the error and the missing library file. Until then set `voice.device: cpu` with `small` or `medium`, then restart Lucid. |
+| The same, and the log line names a `cudnn` file (such as `cudnn_ops64_9.dll`) | This card needs cuDNN, which `voice-cuda` does not install. Install it by hand with `uv pip install nvidia-cudnn-cu12==9.10.2.21` and restart Lucid. `uv sync` removes it again: repeat the install after each sync, or sync with `uv sync --inexact`. |
+| Speech could not be turned into text, with `device: cuda` | The card stopped working after the model loaded (for example, graphics memory ran out). Set `voice.device: cpu` and `voice.compute_type: int8`, then restart Lucid. |

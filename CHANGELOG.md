@@ -2,6 +2,26 @@
 
 All notable changes to Lucid are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.1] - Unreleased
+
+### Added
+
+- Voice on an NVIDIA graphics card on Windows: the optional extra
+  `lucid[voice-cuda]` installs NVIDIA's cuBLAS (with NVRTC, which it requires)
+  as Python packages, and with `voice.device: cuda` Lucid puts their folders
+  (and cuDNN's, if installed by hand) on its own `PATH` before the speech
+  model loads. Nothing outside the Lucid
+  process changes (no system `PATH`, no registry). `large-v3` with
+  `compute_type: int8_float16` is the suggested setting for a card; see
+  `docs/voice.md`. The defaults (`small`, `cpu`, `int8`) are unchanged.
+
+### Fixed
+
+- With `voice.device: cuda` and a card or CUDA library that cannot be used,
+  the speech model is loaded on the processor with `int8` instead of failing
+  on the first sentence. The log gets one line with the error name and the
+  missing library file (no folder), and the status line says it once.
+
 ## [0.8.0] - 2026-12-16
 
 ### Added

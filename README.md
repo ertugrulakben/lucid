@@ -319,6 +319,7 @@ voice:                             # needs the voice extra (docs/voice.md)
   toggle_hotkey: "ctrl+alt+space"
   language: ""                     # UI language; "tr,en" if you speak both
   model: "small"                   # or "medium" (more accurate, slower)
+  device: "cpu"                    # "cuda" on an NVIDIA card: voice-cuda extra (docs/voice.md)
   speak_replies: true
   auto_send_execute: false         # Execute: spoken sentences wait for Enter
   confirm_by_voice: false          # confirmations need a click or key
