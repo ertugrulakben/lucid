@@ -20,6 +20,7 @@ import json
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from lucid import i18n
 
@@ -182,18 +183,41 @@ def _check_model() -> tuple[str, str]:
         api_key = get_secret(ANTHROPIC_KEY)
         if not api_key:
             return WARN, "skipping model probe (no API key configured)"
+        from lucid.llm.anthropic_client import thinking_off
+
         client = Anthropic(api_key=api_key)
-        client.messages.create(
-            model=model,
-            max_tokens=1,
-            messages=[{"role": "user", "content": "ping"}],
-        )
+        probe: dict[str, Any] = {
+            "model": model,
+            "max_tokens": 1,
+            "messages": [{"role": "user", "content": "ping"}],
+        }
+        thinking = thinking_off(model)  # same request shape as the client
+        if thinking is not None:
+            probe["thinking"] = thinking
+        client.messages.create(**probe)
         return OK, f"model `{model}` is reachable"
     except Exception as exc:
-        text = str(exc).lower()
-        if "not_found" in text or "model" in text and "not" in text:
-            return FAIL, f"model `{model}` rejected by API: {exc}"
-        return WARN, f"could not verify model `{model}` ({type(exc).__name__})"
+        # A probe that cannot confirm the model is a failure: Lucid cannot run on this backend
+        # until it is fixed, so the summary must not say "passed".
+        return FAIL, _model_probe_failure(model, exc)
+
+
+def _model_probe_failure(model: str, exc: Exception) -> str:
+    """One line: what failed, then the single step that fixes it."""
+    kind = type(exc).__name__
+    status = getattr(exc, "status_code", None)
+    if status in (401, 403):
+        return (
+            f"API key rejected ({kind}); fix: run `lucid setup` "
+            "or set LUCID_ANTHROPIC_API_KEY to a valid Anthropic key"
+        )
+    text = str(exc).lower()
+    if status == 404 or "not_found" in text or ("model" in text and "not" in text):
+        return (
+            f"model `{model}` rejected by API ({kind}); "
+            "fix: set `execute_model` in settings.yaml to a current model"
+        )
+    return f"could not verify model `{model}` ({kind}); fix: check the network, then run `lucid doctor` again"
 
 
 __all__ = ["run_doctor"]

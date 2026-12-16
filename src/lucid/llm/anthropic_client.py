@@ -26,10 +26,27 @@ _RETRY_BASE_DELAY = 1.0
 _RETRY_MAX_DELAY = 30.0
 
 
+def thinking_off(model: str) -> dict[str, str] | None:
+    """The ``thinking`` field that keeps ``model`` from thinking before it answers.
+
+    Claude 5 models think when the field is missing, which spends the small ``max_tokens``
+    budgets Lucid uses. The accepted spelling differs per model (Messages API, 16.12.2026):
+    ``claude-sonnet-5-5`` rejects ``disabled`` and takes ``between_tools`` (no thinking before
+    the answer; short notes between tool calls come back as thinking blocks, which need not be
+    sent back); ``claude-opus-5-5`` accepts only adaptive thinking, so the field is left out;
+    the other current models accept ``disabled``.
+    """
+    if model.startswith("claude-sonnet-5-5"):
+        return {"type": "between_tools"}
+    if model.startswith("claude-opus-5-5"):
+        return None
+    return {"type": "disabled"}
+
+
 class AnthropicProvider(LLMProvider):
     name = "anthropic"
 
-    def __init__(self, model: str = "claude-opus-4-7") -> None:
+    def __init__(self, model: str = "claude-sonnet-5-5") -> None:
         self.model = model
         self._client = None
 
@@ -63,6 +80,9 @@ class AnthropicProvider(LLMProvider):
             "max_tokens": max_tokens,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
         }
+        thinking = thinking_off(kwargs["model"])
+        if thinking is not None:
+            kwargs["thinking"] = thinking
         if system:
             if cache_system:
                 # Anthropic prompt caching: marking the system block ephemeral

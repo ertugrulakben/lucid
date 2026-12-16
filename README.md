@@ -260,8 +260,8 @@ lucid setup                         # (re-)store API key in keyring
 ```yaml
 hotkey: "ctrl+alt+j"
 provider: "anthropic"
-model: "claude-opus-4-7"          # Answer
-execute_model: "claude-sonnet-4-6" # Execute (faster + cheaper)
+model: "claude-sonnet-5-5"        # Answer ("claude-opus-5-5" for harder questions)
+execute_model: "claude-sonnet-5-5" # Execute
 capture_a11y: true
 auto_undo_on_stop: false          # Ctrl+Z when you stop an Execute task (see Safety)
 

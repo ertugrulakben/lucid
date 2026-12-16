@@ -316,9 +316,9 @@ class Settings(BaseModel):
     hotkey: str = "ctrl+alt+j"
     locale: str = ""  # empty -> i18n.init() resolves from env / OS / English
     provider: str = "anthropic"
-    model: str = "claude-opus-4-7"
-    execute_model: str = "claude-sonnet-4-6"
-    execute_subagent_model: str = "claude-haiku-4-5"
+    model: str = "claude-sonnet-5-5"
+    execute_model: str = "claude-sonnet-5-5"
+    execute_subagent_model: str = "claude-haiku-5-5"
     capture_a11y: bool = True
     auto_undo_on_stop: bool = False
     # Extra names for the ``open_app`` action, on top of the built-in list:

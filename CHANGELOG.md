@@ -2,6 +2,27 @@
 
 All notable changes to Lucid are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.3] - Unreleased
+
+### Fixed
+
+- `lucid doctor` no longer reports "All checks passed" when the model check
+  fails. A rejected API key (401 or 403), an unknown model or an unreachable
+  API is now a failure: the summary says so, the exit code is 1, and the line
+  ends with the one step that fixes it (for a rejected key: run `lucid setup`
+  or set `LUCID_ANTHROPIC_API_KEY`).
+
+### Changed
+
+- New installs default to `claude-sonnet-5-5` for both Answer and Execute and
+  `claude-haiku-5-5` for the verifier. An existing `settings.yaml` keeps the
+  models written in it; set `model: "claude-opus-5-5"` for harder questions.
+- Requests to Anthropic ask the model not to think before answering. Claude 5
+  models think when the field is missing, which used up Lucid's small output
+  limits. The spelling differs per model: `between_tools` for
+  `claude-sonnet-5-5`, `disabled` for the other current models; for
+  `claude-opus-5-5`, which only thinks adaptively, the field is left out.
+
 ## [0.8.2] - 2026-12-16
 
 ### Fixed

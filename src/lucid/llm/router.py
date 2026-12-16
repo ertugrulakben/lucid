@@ -60,8 +60,8 @@ class MultiAgentRouter:
         verifier_factory=None,
     ) -> None:
         self.settings = settings
-        self.planner_model = getattr(settings, "model", "claude-opus-4-7")
-        self.verifier_model = getattr(settings, "execute_subagent_model", "claude-haiku-4-5")
+        self.planner_model = getattr(settings, "model", "claude-sonnet-5-5")
+        self.verifier_model = getattr(settings, "execute_subagent_model", "claude-haiku-5-5")
         self.escalate = bool(getattr(settings, "subagent_escalate_on_low_confidence", True))
 
         self._planner_factory = planner_factory or _default_factory
