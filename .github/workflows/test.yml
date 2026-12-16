@@ -31,7 +31,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Sync dependencies
-        run: uv sync --extra dev --extra mcp --extra browser
+        run: uv sync --extra dev --extra mcp --extra browser --extra voice
 
       - name: Ruff lint
         run: uv run ruff check .
