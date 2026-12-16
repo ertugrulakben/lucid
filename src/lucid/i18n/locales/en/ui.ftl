@@ -147,6 +147,7 @@ voice-no-speech = No speech heard.
 voice-model-missing = The speech model is not on this computer. Download it once (docs/voice.md) or set voice.allow_download: true.
 voice-mic-error = The microphone could not be opened.
 voice-stt-error = Speech could not be turned into text; listening is off.
+voice-cuda-fallback = The graphics card could not be used; speech runs on the processor (cpu, int8). See docs/voice.md.
 voice-idle-off = Listening turned off after a quiet period (voice.idle_off_minutes).
 voice-esc-off = Esc twice: listening and the running task stopped.
 voice-no-tts-voice = No system voice for this language; the reply was not read aloud.

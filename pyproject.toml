@@ -76,6 +76,17 @@ voice = [
     "faster-whisper==1.2.1",
     "sounddevice==0.5.6",
 ]
+# Voice on an NVIDIA card (voice.device: cuda), Windows only; install it with
+# the voice extra. NVIDIA's cuBLAS as a Python package, pinned to the CUDA 12
+# build of ctranslate2 4.9.3, which is pinned here too. The cuBLAS package
+# requires NVRTC, so NVRTC is pinned here as well. cuDNN is installed by hand
+# only if a card asks for it (docs/voice.md). The NVIDIA packages are not open
+# source (NVIDIA proprietary licence).
+voice-cuda = [
+    "ctranslate2==4.9.3; sys_platform == 'win32'",
+    "nvidia-cublas-cu12==12.9.2.10; sys_platform == 'win32'",
+    "nvidia-cuda-nvrtc-cu12==12.9.86; sys_platform == 'win32'",
+]
 dev = [
     "pytest>=7.4",
     "pytest-qt>=4.4",

@@ -53,6 +53,7 @@ class VoiceInput(QObject):
     failed = Signal(str)  # i18n key of the reason
     _done = Signal(str, str)  # push-to-talk result: text, error key; crosses threads
     _heard = Signal(str, str, str)  # continuous result: text, language, error key
+    _notice = Signal(str)  # i18n key for the status line; crosses threads
 
     def __init__(
         self,
@@ -74,6 +75,7 @@ class VoiceInput(QObject):
         self._busy = False
         self._queue: queue.Queue[Any] = queue.Queue()
         self._last_language = ""
+        self._fallback_told = False
         self._spawn: Callable[[Callable[[], None]], None] = _spawn_thread
         self._open_timeout = device_mod.OPEN_TIMEOUT
         self._timer = QTimer(self)
@@ -84,6 +86,7 @@ class VoiceInput(QObject):
         self._idle_timer.timeout.connect(self._on_idle)
         self._done.connect(self._on_done)
         self._heard.connect(self._on_heard)
+        self._notice.connect(self._on_notice)
 
     # ---------- state ----------
 
@@ -144,6 +147,17 @@ class VoiceInput(QObject):
 
     def _language(self) -> str | None:
         return stt.resolve_language(self._voice.language, get_locale())
+
+    def _report_fallback(self, transcriber: Any) -> None:
+        """Say once that the model runs on the CPU instead of the card (worker thread)."""
+        if self._fallback_told or not getattr(transcriber, "fallback_reason", None):
+            return
+        self._fallback_told = True
+        self._notice.emit("voice-cuda-fallback")
+
+    @Slot(str)
+    def _on_notice(self, key: str) -> None:
+        self.failed.emit(key)
 
     # ---------- continuous ----------
 
@@ -217,6 +231,7 @@ class VoiceInput(QObject):
             log.warning("speech model failed to load (%s)", type(exc).__name__)
             self._heard.emit("", "", "voice-stt-error")
             return
+        self._report_fallback(transcriber)
         while True:
             item = work_queue.get()
             if item is _STOP:
@@ -337,6 +352,7 @@ class VoiceInput(QObject):
                 log.warning("speech could not be transcribed (%s)", type(exc).__name__)
                 self._done.emit("", "voice-stt-error")
             else:
+                self._report_fallback(transcriber)
                 self._done.emit(text, "" if text else "voice-no-speech")
 
         self._spawn(work)

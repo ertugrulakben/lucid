@@ -60,6 +60,7 @@ class _FakeTranscriber:
         self.text = text
         self.language = language
         self.error: Exception | None = None
+        self.fallback_reason: str | None = None
         self.preloaded = 0
 
     def preload(self) -> None:
@@ -181,6 +182,31 @@ def test_a_transcription_error_turns_listening_off(qt_app) -> None:
     vi.handle_sentence(transcriber, AUDIO)
     assert events["failed"] == ["voice-stt-error"]
     assert not vi.listening
+
+
+def test_the_cpu_fallback_is_told_once_and_listening_goes_on(qt_app) -> None:
+    vi, _, transcriber, _, events = _voice(qt_app)
+    vi.start_listening()
+    transcriber.fallback_reason = "RuntimeError"
+    for _ in range(2):
+        work: queue.Queue = queue.Queue()
+        work.put(AUDIO)
+        work.put(_STOP)
+        vi._worker(transcriber, work)  # noqa: SLF001
+    assert events["failed"] == ["voice-cuda-fallback"]
+    assert len(events["utterance"]) == 2
+    assert vi.listening
+    assert t("voice-cuda-fallback") != "voice-cuda-fallback"
+
+
+def test_nothing_is_told_while_the_model_runs_where_asked(qt_app) -> None:
+    vi, _, transcriber, _, events = _voice(qt_app)
+    vi.start_listening()
+    work: queue.Queue = queue.Queue()
+    work.put(AUDIO)
+    work.put(_STOP)
+    vi._worker(transcriber, work)  # noqa: SLF001
+    assert events["failed"] == []
 
 
 def test_disabled_voice_never_opens_the_microphone(qt_app) -> None:
@@ -345,6 +371,16 @@ def test_push_to_talk_too_short_is_reported(qt_app) -> None:
     vi.stop()
     assert out["text"] == []
     assert out["failed"] == ["voice-too-short"]
+
+
+def test_push_to_talk_tells_the_cpu_fallback_once(qt_app) -> None:
+    vi, _, out = _ptt(qt_app, seconds=1.2)
+    vi._transcriber.fallback_reason = "RuntimeError"  # noqa: SLF001
+    for _ in range(2):
+        assert vi.start()
+        vi.stop()
+    assert out["text"] == ["merhaba", "merhaba"]
+    assert out["failed"] == ["voice-cuda-fallback"]
 
 
 def test_push_to_talk_cancel_drops_the_audio(qt_app) -> None:

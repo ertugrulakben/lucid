@@ -146,6 +146,7 @@ voice-no-speech = Konuşma duyulmadı.
 voice-model-missing = Konuşma modeli bu bilgisayarda yok. Bir kez indirin (docs/voice.md) ya da voice.allow_download: true yapın.
 voice-mic-error = Mikrofon açılamadı.
 voice-stt-error = Ses yazıya çevrilemedi; dinleme kapandı.
+voice-cuda-fallback = Ekran kartı kullanılamadı; konuşma işlemcide çalışıyor (cpu, int8). Bkz. docs/voice.md.
 voice-idle-off = Uzun süre konuşma olmadığı için dinleme kapandı (voice.idle_off_minutes).
 voice-esc-off = İki kez Esc: dinleme ve yürüyen iş durdu.
 voice-no-tts-voice = Bu dil için sistem sesi yok; yanıt sesli okunmadı.

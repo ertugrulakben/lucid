@@ -4,6 +4,7 @@ audio library and faster-whisper are replaced with stand-ins."""
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 import threading
@@ -262,6 +263,180 @@ def test_missing_model_without_download_raises_model_not_available(monkeypatch) 
     with pytest.raises(stt.ModelNotAvailable):
         tr.preload()
     assert calls[0]["local_files_only"] is True
+
+
+# ---------- speech-to-text on an NVIDIA card ----------
+
+
+def _nvidia(monkeypatch, root: Path, libraries=stt.CUDA_LIBRARIES) -> list[str]:
+    """A stand-in ``nvidia`` package under ``root`` with the given ``bin`` folders."""
+    folders = []
+    for name in libraries:
+        folder = root / "nvidia" / name / "bin"
+        folder.mkdir(parents=True)
+        folders.append(str(folder))
+    package = types.ModuleType("nvidia")
+    package.__path__ = [str(root / "nvidia")]
+    monkeypatch.setitem(sys.modules, "nvidia", package)
+    return folders
+
+
+def _on(monkeypatch, platform: str) -> None:
+    monkeypatch.setattr(stt, "sys", types.SimpleNamespace(platform=platform))
+
+
+def test_cuda_folders_go_on_this_process_path_once(monkeypatch, tmp_path) -> None:
+    folders = _nvidia(monkeypatch, tmp_path)
+    _on(monkeypatch, "win32")
+    monkeypatch.setenv("PATH", "earlier")
+    assert stt.add_cuda_library_dirs("cuda") == folders
+    assert os.environ["PATH"] == os.pathsep.join([*folders, "earlier"])
+    assert stt.add_cuda_library_dirs("cuda") == [], "a second load adds nothing"
+    assert os.environ["PATH"].count(folders[0]) == 1
+
+
+def test_a_cuda_folder_already_on_path_is_not_added_again(monkeypatch, tmp_path) -> None:
+    folders = _nvidia(monkeypatch, tmp_path)
+    _on(monkeypatch, "win32")
+    monkeypatch.setenv("PATH", os.pathsep.join(["earlier", folders[0]]))
+    assert stt.add_cuda_library_dirs("cuda") == folders[1:]
+
+
+def test_only_cuda_folders_that_exist_are_added(monkeypatch, tmp_path) -> None:
+    folders = _nvidia(monkeypatch, tmp_path, libraries=("cublas",))
+    _on(monkeypatch, "win32")
+    monkeypatch.setenv("PATH", "earlier")
+    assert stt.add_cuda_library_dirs("cuda") == folders
+
+
+def test_other_nvidia_packages_stay_off_the_path(monkeypatch, tmp_path) -> None:
+    folders = _nvidia(monkeypatch, tmp_path, libraries=("cublas", "cuda_nvrtc", "cufft"))
+    _on(monkeypatch, "win32")
+    monkeypatch.setenv("PATH", "earlier")
+    assert stt.add_cuda_library_dirs("cuda") == folders[:2], "only the libraries Lucid names"
+    assert folders[2] not in os.environ["PATH"]
+
+
+@pytest.mark.parametrize(("platform", "device"), [("win32", "cpu"), ("linux", "cuda")])
+def test_path_is_left_alone_off_windows_or_off_the_card(
+    monkeypatch, tmp_path, platform: str, device: str
+) -> None:
+    _nvidia(monkeypatch, tmp_path)
+    _on(monkeypatch, platform)
+    monkeypatch.setenv("PATH", "earlier")
+    assert stt.add_cuda_library_dirs(device) == []
+    assert os.environ["PATH"] == "earlier"
+
+
+def test_without_the_cuda_extra_path_is_left_alone(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "nvidia", None)  # import fails
+    _on(monkeypatch, "win32")
+    monkeypatch.setenv("PATH", "earlier")
+    assert stt.add_cuda_library_dirs("cuda") == []
+    assert os.environ["PATH"] == "earlier"
+
+
+def _whisper(monkeypatch, *, cuda_error=None, warm_up_error=None, missing=False):
+    """Stand-in faster_whisper; returns the list of calls the model received."""
+    calls: list[dict] = []
+
+    class _Whisper:
+        def __init__(self, name, **kwargs):
+            calls.append({"load": kwargs["device"], **kwargs})
+            if missing:
+                raise OSError("not in cache")
+            if kwargs["device"] == "cuda" and cuda_error is not None:
+                raise cuda_error
+
+        def detect_language(self, audio):
+            calls.append({"warm_up": len(audio)})
+            if warm_up_error is not None:
+                raise warm_up_error
+            return "en", 1.0, []
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=_Whisper))
+    monkeypatch.setattr(stt, "add_cuda_library_dirs", lambda device: calls.append({"path": device}))
+    return calls
+
+
+def test_a_working_card_keeps_the_settings(monkeypatch, caplog) -> None:
+    calls = _whisper(monkeypatch)
+    caplog.set_level("INFO")
+    tr = stt.Transcriber(model="large-v3", device="cuda", compute_type="int8_float16")
+    tr.preload()
+    assert calls[0] == {"path": "cuda"}, "PATH is prepared before the model loads"
+    assert [c.get("load") for c in calls if "load" in c] == ["cuda"]
+    assert {"warm_up": 16000} in calls
+    assert (tr.device, tr.compute_type, tr.fallback_reason) == ("cuda", "int8_float16", None)
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+@pytest.mark.parametrize("where", ["load", "warm_up"])
+def test_a_card_that_fails_falls_back_to_cpu_int8(monkeypatch, caplog, where: str) -> None:
+    error = RuntimeError("Library cublas64_12.dll is not found or cannot be loaded")
+    if where == "load":
+        calls = _whisper(monkeypatch, cuda_error=error)
+    else:
+        calls = _whisper(monkeypatch, warm_up_error=error)
+    caplog.set_level("INFO")
+    tr = stt.Transcriber(model="large-v3", device="cuda", compute_type="int8_float16")
+    tr.preload()
+    loads = [(c["load"], c["compute_type"]) for c in calls if "load" in c]
+    assert loads == [("cuda", "int8_float16"), ("cpu", "int8")]
+    assert (tr.device, tr.compute_type, tr.fallback_reason) == ("cpu", "int8", "RuntimeError")
+    lines = [r.getMessage() for r in caplog.records if r.name == "lucid.voice.stt"]
+    assert lines == [
+        "speech model large-v3 could not run on cuda (RuntimeError: cublas64_12.dll); using cpu int8"
+    ]
+    assert "is not found" not in caplog.text, "the error name and the library file, not the text"
+
+
+@pytest.mark.parametrize(
+    ("message", "logged"),
+    [
+        (
+            r"Could not load C:\Users\someone\.venv\nvidia\cudnn\bin\cudnn_ops64_9.dll (error 126)",
+            "RuntimeError: cudnn_ops64_9.dll",
+        ),
+        (
+            "/home/someone/.venv/nvidia/cudnn/lib/libcudnn_ops.so.9: cannot open",
+            "RuntimeError: libcudnn_ops.so.9",
+        ),
+        ("CUDA failed with error out of memory", "RuntimeError"),
+    ],
+)
+def test_the_fallback_line_names_the_library_file_but_no_folder(
+    monkeypatch, caplog, message: str, logged: str
+) -> None:
+    _whisper(monkeypatch, warm_up_error=RuntimeError(message))
+    caplog.set_level("INFO")
+    stt.Transcriber(model="large-v3", device="cuda", compute_type="int8_float16").preload()
+    lines = [r.getMessage() for r in caplog.records if r.name == "lucid.voice.stt"]
+    assert lines == [f"speech model large-v3 could not run on cuda ({logged}); using cpu int8"]
+    assert "someone" not in caplog.text
+    assert "out of memory" not in caplog.text
+
+
+def test_a_missing_model_on_the_card_is_still_model_not_available(monkeypatch) -> None:
+    calls = _whisper(monkeypatch, missing=True)
+    tr = stt.Transcriber(model="large-v3", device="cuda", compute_type="int8_float16")
+    with pytest.raises(stt.ModelNotAvailable):
+        tr.preload()
+    assert tr.fallback_reason is None
+    assert all(c["local_files_only"] is True for c in calls if "load" in c)
+
+
+def test_the_cpu_path_has_no_warm_up_and_no_second_try(monkeypatch) -> None:
+    calls = _whisper(monkeypatch)
+    stt.Transcriber(model="small").preload()
+    assert [c for c in calls if "load" in c or "warm_up" in c] == [
+        {"load": "cpu", "device": "cpu", "compute_type": "int8", "local_files_only": True}
+    ]
+
+    failing = _whisper(monkeypatch, missing=True)
+    with pytest.raises(OSError, match="not in cache"):
+        stt.Transcriber(model="small", allow_download=True).preload()
+    assert len([c for c in failing if "load" in c]) == 1
 
 
 def test_the_transcript_never_reaches_the_log(caplog) -> None:
