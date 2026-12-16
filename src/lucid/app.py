@@ -8,12 +8,13 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, Signal, Slot
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from lucid.agent.state_machine import Mode, ModeRouter
 from lucid.capture import ContextSnapshot
 from lucid.config.settings import Settings, get_settings
+from lucid.hotkey.esc_watch import DoubleEscWatcher
 from lucid.hotkey.listener import HotkeyListener
 from lucid.i18n import _ as t
 from lucid.privacy import apply_retention
@@ -27,6 +28,7 @@ class AppController(QObject):
     """Wires hotkey → snapshot → overlay → mode router → back to overlay."""
 
     toggle_overlay = Signal()
+    toggle_voice = Signal()
 
     def __init__(self, settings: Settings) -> None:
         super().__init__()
@@ -34,6 +36,7 @@ class AppController(QObject):
         self.overlay = OverlayWindow(settings)
         self.router = ModeRouter(settings)
         self._tray: QSystemTrayIcon | None = None
+        self._tray_icon: QIcon | None = None
         self._reopen_after_stream = False
 
         # Reusable cursor flash widget. One instance is enough -- each flash
@@ -100,8 +103,28 @@ class AppController(QObject):
         self.router.stream_done.connect(self._on_stream_done)
         self.router.error.connect(self.overlay.show_error)
 
+        # Voice mode. Heard sentences come here first (stop word, open
+        # confirmation, Teach recording) before reaching the overlay's normal
+        # submit path. Double Esc is watched only while listening.
+        self.overlay.voice.utterance.connect(self._on_voice_heard)
+        self.overlay.voice.listening_changed.connect(self._on_listening_changed)
+        self._esc_watch = DoubleEscWatcher(parent=self)
+        self._esc_watch.triggered.connect(self._on_double_esc, Qt.ConnectionType.QueuedConnection)
+        self.toggle_voice.connect(self.overlay.toggle_listening, Qt.ConnectionType.QueuedConnection)
+        self._voice_hotkey: HotkeyListener | None = None
+        voice = settings.voice
+        if voice.enabled and voice.mode != "push_to_talk" and voice.toggle_hotkey:
+            self._voice_hotkey = HotkeyListener(voice.toggle_hotkey)
+            self._voice_hotkey.triggered.connect(self.toggle_voice.emit)
+            try:
+                self._voice_hotkey.start()
+            except (ValueError, OSError) as exc:
+                log.warning("voice shortcut not registered (%s)", type(exc).__name__)
+                self._voice_hotkey = None
+
     def set_tray(self, tray: QSystemTrayIcon) -> None:
         self._tray = tray
+        self._tray_icon = tray.icon()
 
     @Slot()
     def _on_toggle(self) -> None:
@@ -196,6 +219,65 @@ class AppController(QObject):
     @Slot()
     def _on_cancelled(self) -> None:
         self.router.cancel()
+
+    # ---------- voice mode ----------
+
+    @Slot(str, str)
+    def _on_voice_heard(self, text: str, language: str) -> None:
+        """Route one heard sentence. Order matters; see docs/voice.md."""
+        from lucid.ui.confirm_modal import get_broker
+        from lucid.voice import intents
+
+        if self.router.is_teach_recording():
+            # The user is demonstrating with mouse and keyboard; speech would
+            # only end up in the recording.
+            log.info("voice: sentence dropped during Teach recording")
+            return
+        broker = get_broker()
+        if broker is not None and broker.has_open_dialog():
+            # A confirmation is waiting. By default it can only be refused by
+            # voice: room audio must never say "yes" for the user.
+            if intents.is_deny(text):
+                broker.answer_open_dialog(allow=False)
+                log.info("voice: confirmation denied by voice")
+                if intents.is_stop(text) and self.router.is_busy():
+                    self._on_stop()
+            elif self.overlay.voice.confirm_by_voice and intents.is_confirm(text):
+                broker.answer_open_dialog(allow=True)
+                log.info("voice: confirmation allowed once by voice")
+            else:
+                log.info("voice: sentence dropped while a confirmation is open")
+            return
+        if intents.is_stop(text):
+            self.overlay.note_spoken_command(text)
+            self.overlay.voice.stop_speaking()
+            if self.router.is_busy():
+                self._on_stop()
+            return
+        if not self.overlay.isVisible():
+            self._present_overlay()
+        self.overlay.submit_spoken(text)
+
+    @Slot(bool)
+    def _on_listening_changed(self, on: bool) -> None:
+        try:
+            if on:
+                self._esc_watch.start()
+            else:
+                self._esc_watch.stop()
+        except (ImportError, OSError, ValueError) as exc:
+            log.warning("double-Esc watch unavailable (%s)", type(exc).__name__)
+        if self._tray is not None and self._tray_icon is not None:
+            self._tray.setIcon(_listening_icon(self._tray_icon) if on else self._tray_icon)
+        self._set_tray_tooltip(executing=self.router.is_busy())
+
+    @Slot()
+    def _on_double_esc(self) -> None:
+        """Two Esc presses within a second: stop listening and the running task."""
+        log.info("double Esc: voice off and task stopped")
+        self.overlay.voice.stop_listening("voice-esc-off")
+        if self.router.is_busy():
+            self._on_stop()
 
     @Slot(str)
     def _on_run_workflow(self, slug: str) -> None:
@@ -337,16 +419,21 @@ class AppController(QObject):
         if self._tray is None:
             return
         if recording:
-            self._tray.setToolTip(t("tray-tooltip-recording", hotkey=self.settings.hotkey))
+            tip = t("tray-tooltip-recording", hotkey=self.settings.hotkey)
         elif executing:
-            self._tray.setToolTip(
-                t("tray-tooltip-executing", hotkey=self.settings.safety.kill_switch_hotkey)
-            )
+            tip = t("tray-tooltip-executing", hotkey=self.settings.safety.kill_switch_hotkey)
         else:
-            self._tray.setToolTip(t("tray-tooltip-base", hotkey=self.settings.hotkey))
+            tip = t("tray-tooltip-base", hotkey=self.settings.hotkey)
+        if self.overlay.voice.listening:
+            tip += "\n" + t("tray-tooltip-listening", shortcut=self.settings.voice.toggle_hotkey)
+        self._tray.setToolTip(tip)
 
     def shutdown(self) -> None:
         self.hotkey.stop()
+        if self._voice_hotkey is not None:
+            self._voice_hotkey.stop()
+        self.overlay.voice.stop_listening()
+        self._esc_watch.stop()
         self.router.cancel()
         if self._scheduler is not None:
             try:
@@ -376,6 +463,21 @@ class AppController(QObject):
             except Exception as exc:
                 log.debug("MCP bridge stop failed: %s", exc)
             self._mcp_bridge = None
+
+
+def _listening_icon(base: QIcon) -> QIcon:
+    """The tray icon with a red dot: visible sign that the microphone is on."""
+    size = 32
+    pixmap = base.pixmap(size, size) if not base.isNull() else QPixmap(size, size)
+    if base.isNull():
+        pixmap.fill(QColor(0, 0, 0, 0))
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(QColor(255, 255, 255))
+    painter.setBrush(QColor(220, 38, 38))
+    painter.drawEllipse(size - 15, size - 15, 13, 13)
+    painter.end()
+    return QIcon(pixmap)
 
 
 def _detach_flags() -> int:

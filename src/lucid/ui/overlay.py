@@ -35,6 +35,7 @@ from lucid.ui.prompt_bar import PromptBar
 from lucid.ui.step_gallery import StepGalleryPanel
 from lucid.ui.theme import QSS_DARK
 from lucid.ui.thought_chain import ThoughtChainPanel
+from lucid.ui.voice_input import VoiceInput
 
 log = logging.getLogger("lucid.ui.overlay")
 
@@ -136,7 +137,38 @@ class OverlayWindow(QWidget):
         self.prompt.submitted.connect(self._on_submit)
         self.prompt.cancelled.connect(self._on_cancel)
         self.prompt.cycle_mode_requested.connect(self._cycle_mode)
-        layout.addWidget(self.prompt)
+
+        # Prompt row: the line edit plus the mic button. Continuous mode: a
+        # click turns listening on and off, and every sentence goes through
+        # the same submit path as Enter (``submit_spoken``). Push-to-talk:
+        # hold the button; the text lands in the line edit and Enter sends it.
+        prompt_row = QWidget(self)
+        prompt_row_layout = QHBoxLayout(prompt_row)
+        prompt_row_layout.setContentsMargins(0, 0, 8, 0)
+        prompt_row_layout.setSpacing(4)
+        prompt_row_layout.addWidget(self.prompt, 1)
+        self.mic_button = QPushButton(t("voice-button"), prompt_row)
+        self.mic_button.setObjectName("LucidToolbarButton")
+        self.mic_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.mic_button.pressed.connect(self._on_voice_press)
+        self.mic_button.released.connect(self._on_voice_release)
+        self.mic_button.clicked.connect(self._on_mic_clicked)
+        prompt_row_layout.addWidget(self.mic_button)
+        layout.addWidget(prompt_row)
+
+        self.voice = VoiceInput(settings, self)
+        self.voice.text_ready.connect(self._on_voice_text)
+        self.voice.state_changed.connect(self._on_voice_state)
+        self.voice.listening_changed.connect(self._on_listening_changed)
+        self.voice.failed.connect(self._on_voice_failed)
+        if not self.voice.continuous:
+            self.prompt.set_push_to_talk_key(_key_from_name(settings.voice.push_to_talk_key))
+        self.prompt.push_to_talk_pressed.connect(self._on_voice_press)
+        self.prompt.push_to_talk_released.connect(self._on_voice_release)
+        self._running = False
+        # Reply text collected for reading aloud; None unless the last prompt was spoken.
+        self._spoken_reply: list[str] | None = None
+        self._refresh_mic_button()
 
         self.result = QTextEdit(self)
         self.result.setObjectName("LucidResultPane")
@@ -472,6 +504,106 @@ class OverlayWindow(QWidget):
             self.status.setText(t("status-working"))
         else:
             self.status.setText(t("status-shortcuts"))
+        # Push-to-talk is closed while Lucid drives the mouse and keyboard.
+        # Continuous listening stays on so "stop" or a new instruction can
+        # interrupt the run.
+        self._running = running
+        if running and not self.voice.continuous:
+            self.voice.cancel()
+        self._refresh_mic_button()
+
+    # ---------- voice ----------
+
+    def _refresh_mic_button(self) -> None:
+        reason = self.voice.unavailable_reason()
+        if self.voice.continuous:
+            self.mic_button.setEnabled(reason is None)
+            tooltip = t(
+                "voice-button-tooltip-continuous", shortcut=self.settings.voice.toggle_hotkey
+            )
+        else:
+            self.mic_button.setEnabled(reason is None and not self._running)
+            tooltip = t("voice-button-tooltip", shortcut=self.settings.voice.push_to_talk_key)
+        self.mic_button.setToolTip(tooltip if reason is None else t(reason))
+
+    def toggle_listening(self) -> bool:
+        """Continuous mode on or off (mic button and the global shortcut)."""
+        return self.voice.toggle_listening()
+
+    @Slot()
+    def _on_mic_clicked(self) -> None:
+        if self.voice.continuous:
+            self.toggle_listening()
+
+    @Slot()
+    def _on_voice_press(self) -> None:
+        if self.voice.continuous or self._running:
+            return
+        self.voice.start()
+
+    @Slot()
+    def _on_voice_release(self) -> None:
+        if self.voice.continuous:
+            return
+        self.voice.stop()
+
+    @Slot(bool)
+    def _on_listening_changed(self, on: bool) -> None:
+        self.mic_button.setProperty("listening", on)
+        self.mic_button.style().unpolish(self.mic_button)
+        self.mic_button.style().polish(self.mic_button)
+        if on:
+            self.status.setText(t("voice-status-on", shortcut=self.settings.voice.toggle_hotkey))
+        else:
+            self._spoken_reply = None
+            self.status.setText(t("status-working") if self._running else t("status-shortcuts"))
+
+    def note_spoken_command(self, text: str) -> None:
+        """Show a heard command (such as "stop") in the chat; it is not a prompt."""
+        self._spoken_reply = None
+        self.append_result(f"\n{t('voice-user-label')}: {text}\n")
+
+    def submit_spoken(self, text: str) -> bool:
+        """Send a heard sentence like a typed prompt; True when it was sent.
+
+        In Execute mode it is sent only with ``voice.auto_send_execute`` on;
+        otherwise it waits in the prompt for Enter and the status line says
+        which setting would send it.
+        """
+        mode = self.mode_picker.current()
+        if mode == "execute" and not self.voice.auto_send_execute:
+            self._on_voice_text(text)
+            self.status.setText(t("voice-execute-needs-enter"))
+            return False
+        self.voice.stop_speaking()
+        self._submit(text, spoken=True)
+        self._spoken_reply = []
+        return True
+
+    @Slot(str)
+    def _on_voice_state(self, state: str) -> None:
+        self.mic_button.setProperty("listening", state == "listening")
+        self.mic_button.style().unpolish(self.mic_button)
+        self.mic_button.style().polish(self.mic_button)
+        if state == "listening":
+            self.status.setText(t("voice-status-listening"))
+        elif state == "transcribing":
+            self.status.setText(t("voice-status-transcribing"))
+        else:
+            self.status.setText(t("status-working") if self._running else t("status-shortcuts"))
+
+    @Slot(str)
+    def _on_voice_text(self, text: str) -> None:
+        """Put spoken text into the prompt at the cursor. Never submits."""
+        before = self.prompt.text()[: self.prompt.cursorPosition()]
+        if before and not before[-1].isspace():
+            text = " " + text
+        self.prompt.insert(text)
+        self.prompt.setFocus()
+
+    @Slot(str)
+    def _on_voice_failed(self, key: str) -> None:
+        self.status.setText(t(key))
 
     @Slot()
     def _on_minimize(self) -> None:
@@ -616,25 +748,31 @@ class OverlayWindow(QWidget):
 
     @Slot(str)
     def _on_submit(self, text: str) -> None:
+        self.voice.stop_speaking()
+        self._spoken_reply = None
+        self._submit(text, spoken=False)
+
+    def _submit(self, text: str, spoken: bool) -> None:
         mode = self.mode_picker.current()
         attachments = list(self._pending_attachments)
         log.info(
-            "Submit mode=%s prompt_len=%d attachments=%d",
+            "Submit mode=%s prompt_len=%d attachments=%d spoken=%s",
             mode,
             len(text),
             len(attachments),
+            spoken,
         )
-        self._append_user_block(text, mode)
+        self._append_user_block(text, mode, t("voice-user-label") if spoken else "You")
         self.status.setText(t("status-working-mode", mode=mode))
         self.submitted.emit(text, mode, attachments)
         self._clear_attachments()
 
-    def _append_user_block(self, text: str, mode: str) -> None:
+    def _append_user_block(self, text: str, mode: str, label: str = "You") -> None:
         self.result.show()
         cursor = self.result.textCursor()
         cursor.movePosition(cursor.MoveOperation.End)
         prefix = "" if self.result.toPlainText().strip() == "" else "\n\n"
-        cursor.insertText(f"{prefix}You: {text}\n\nLucid: ")
+        cursor.insertText(f"{prefix}{label}: {text}\n\nLucid: ")
         self.result.setTextCursor(cursor)
         self.result.ensureCursorVisible()
 
@@ -682,6 +820,8 @@ class OverlayWindow(QWidget):
         visible = "".join(visible_parts)
         if not visible:
             return
+        if self._spoken_reply is not None:
+            self._spoken_reply.append(visible)
         self.result.show()
         cursor = self.result.textCursor()
         cursor.movePosition(cursor.MoveOperation.End)
@@ -696,9 +836,15 @@ class OverlayWindow(QWidget):
         self.show()
         self.raise_()
         self.activateWindow()
+        reply, self._spoken_reply = self._spoken_reply, None
+        if reply:
+            from lucid.voice.speaker import spoken_summary
+
+            self.voice.speak_reply(spoken_summary("".join(reply)))
 
     @Slot(str)
     def show_error(self, message: str) -> None:
+        self._spoken_reply = None
         self.result.show()
         self.append_result(f"\n[error] {message}\n")
         self.status.setText(t("status-error"))
@@ -808,6 +954,20 @@ class OverlayWindow(QWidget):
 
 
 # ---------- module-level helpers ----------
+
+
+def _key_from_name(name: str) -> int | None:
+    """``Qt.Key`` value for a single key name such as ``F9``; None if it is not one key."""
+    seq = QKeySequence(name or "")
+    if seq.count() != 1:
+        return None
+    combo = seq[0]  # type: ignore[index]  # indexable at runtime; missing from the stubs
+    if combo.keyboardModifiers() != Qt.KeyboardModifier.NoModifier:
+        return None
+    key = combo.key()
+    if key == Qt.Key.Key_unknown:
+        return None
+    return int(key.value) if hasattr(key, "value") else int(key)
 
 
 def _qimage_to_pil(qimg):

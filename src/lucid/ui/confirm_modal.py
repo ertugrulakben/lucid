@@ -49,7 +49,26 @@ class ConfirmBroker(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._session_allow: set[str] = set()
+        self._open: _ConfirmDialog | None = None
         self._show_requested.connect(self._on_show_requested, Qt.ConnectionType.QueuedConnection)
+
+    def has_open_dialog(self) -> bool:
+        return self._open is not None
+
+    def answer_open_dialog(self, allow: bool) -> bool:
+        """Answer the dialog on screen, if any; allowing is always "this once".
+
+        Used by voice mode: "Always this session" is never given by voice.
+        Returns False when no dialog is open.
+        """
+        dlg = self._open
+        if dlg is None:
+            return False
+        if allow:
+            dlg._accept_once()
+        else:
+            dlg.reject()
+        return True
 
     def ask(self, kind: str, reason: str, detail: str = "", timeout: float = 20.0) -> ConfirmResult:
         """Blocking call from a worker thread. Returns the user's decision."""
@@ -75,7 +94,11 @@ class ConfirmBroker(QObject):
             pending.done.set()
             return
         dlg = _ConfirmDialog(pending.reason, pending.detail)
-        outcome = dlg.exec()
+        self._open = dlg
+        try:
+            outcome = dlg.exec()
+        finally:
+            self._open = None
         if outcome == QDialog.DialogCode.Accepted:
             pending.result.allowed = True
             pending.result.always = dlg.remember_choice

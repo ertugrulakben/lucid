@@ -128,3 +128,25 @@ tray-persist-on-body =
         [0] screenshot.persist açık; yakalanan her ekran PNG olarak siz silene kadar saklanıyor. Durdurmak için settings.yaml dosyasında false yapın; 0.6.2'den beri varsayılan kapalı.
        *[other] screenshot.persist açık; yakalanan her ekran { $hours } saat PNG olarak saklanıyor. Durdurmak için settings.yaml dosyasında false yapın; 0.6.2'den beri varsayılan kapalı.
     }
+tray-tooltip-listening = Mikrofon açık (sesli kip; kapatmak için { $shortcut })
+
+# Sesli kip
+voice-button = 🎙
+voice-button-tooltip = Basılı tutup konuşun (ya da istem kutusunda { $shortcut }); bırakınca yazı kutuya düşer, Enter ile gönderin.
+voice-button-tooltip-continuous = Sesli kipi aç/kapat ({ $shortcut }). Açıkken her söz, durakladığınızda gönderilir.
+voice-user-label = Sen (ses)
+voice-disabled = Sesli giriş kapalı. settings.yaml dosyasında voice.enabled: true yapın.
+voice-missing-extra = Sesli giriş için voice eki gerekli: uv sync --extra voice
+voice-engine-unknown = Bilinmeyen voice.engine; yalnız faster-whisper destekleniyor.
+voice-status-listening = Dinliyor… bırakınca yazıya çevrilir.
+voice-status-transcribing = Ses yazıya çevriliyor…
+voice-status-on = Dinliyor: konuşun, durunca gönderilir. "dur" işi durdurur; { $shortcut } ya da iki kez Esc dinlemeyi kapatır.
+voice-too-short = Çok kısa; konuşurken düğmeyi basılı tutun.
+voice-no-speech = Konuşma duyulmadı.
+voice-model-missing = Konuşma modeli bu bilgisayarda yok. Bir kez indirin (docs/voice.md) ya da voice.allow_download: true yapın.
+voice-mic-error = Mikrofon açılamadı.
+voice-stt-error = Ses yazıya çevrilemedi; dinleme kapandı.
+voice-idle-off = Uzun süre konuşma olmadığı için dinleme kapandı (voice.idle_off_minutes).
+voice-esc-off = İki kez Esc: dinleme ve yürüyen iş durdu.
+voice-no-tts-voice = Bu dil için sistem sesi yok; yanıt sesli okunmadı.
+voice-execute-needs-enter = Yürüt kipi: söylediğiniz kutuda, göndermek için Enter. (voice.auto_send_execute kapalı)

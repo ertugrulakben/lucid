@@ -180,6 +180,63 @@ class OCRSettings(BaseModel):
     languages: list[str] = Field(default_factory=lambda: ["tr", "en"])
 
 
+class VoiceSettings(BaseModel):
+    """Voice mode for the overlay (optional ``voice`` extra). Off by default.
+
+    ``mode="continuous"``: the mic button or ``toggle_hotkey`` turns listening
+    on and off. While on, every sentence is turned into text when the speaker
+    pauses for ``end_silence_ms`` and sent to the active mode without Enter;
+    the chat shows it as a spoken user message. A lone "stop" word ("dur",
+    "durdur", "iptal", "stop") works like the Stop button; any other sentence
+    replaces the running task, as a typed prompt does. Pressing Esc twice
+    within a second stops listening and the running task. Listening turns
+    itself off after ``idle_off_minutes`` without speech (0: never).
+
+    ``mode="push_to_talk"``: hold the mic button, or ``push_to_talk_key`` while
+    the overlay has focus; on release the text lands in the prompt and the
+    user presses Enter.
+
+    Safety: risky-action confirmations cannot be given by voice unless
+    ``confirm_by_voice`` is on, and even then only "allow once". While a
+    confirmation dialog is open, spoken sentences are dropped (a stop word
+    denies it). In Execute mode a spoken sentence is sent on its own only
+    when ``auto_send_execute`` is on (off by default): otherwise it lands in
+    the prompt and waits for Enter, so voices from a speaker, a video or a
+    meeting cannot start an action that needs no confirmation. Lucid mutes
+    the microphone while it speaks.
+
+    Privacy: audio stays in memory. It is never written to disk, the log or
+    the step journal; the log keeps only durations and text lengths. What is
+    heard becomes text and goes to the selected model like a typed prompt.
+
+    ``model`` is a faster-whisper model name (``small`` is about 484 MB on
+    disk). With ``allow_download`` false the model is loaded only from the
+    local Hugging Face cache, so Lucid never downloads it on its own.
+    ``language`` empty follows the UI language (tr or en); ``auto`` lets the
+    model detect it; a list such as ``tr,en`` detects among those only, for
+    people who speak both (short commands are otherwise often taken for a
+    third language). ``speak_replies`` reads a short form of the reply to a
+    spoken request aloud with the system voices.
+    """
+
+    enabled: bool = False
+    mode: str = "continuous"  # "continuous" | "push_to_talk"
+    engine: str = "faster-whisper"
+    model: str = "small"
+    language: str = ""
+    toggle_hotkey: str = "ctrl+alt+space"
+    push_to_talk_key: str = "F9"
+    end_silence_ms: int = Field(default=800, ge=200, le=5000)
+    max_seconds: int = Field(default=60, ge=1, le=600)
+    idle_off_minutes: int = Field(default=10, ge=0, le=1440)
+    speak_replies: bool = True
+    confirm_by_voice: bool = False
+    auto_send_execute: bool = False
+    device: str = "cpu"
+    compute_type: str = "int8"
+    allow_download: bool = False
+
+
 class McpSettings(BaseModel):
     """Model Context Protocol bridge.
 
@@ -287,6 +344,7 @@ class Settings(BaseModel):
     browser: BrowserSettings = BrowserSettings()
     mcp: McpSettings = McpSettings()
     instant: InstantSettings = InstantSettings()
+    voice: VoiceSettings = VoiceSettings()
 
     config_path: Path = Field(default_factory=lambda: _default_config_path())
     data_dir: Path = Field(default_factory=lambda: _default_data_dir())

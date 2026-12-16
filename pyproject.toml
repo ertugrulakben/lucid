@@ -68,6 +68,14 @@ mcp = [
     "mcp>=1.0",
     "anyio>=4.0",
 ]
+# Voice mode (continuous listening and push-to-talk). Exact pins: the speech
+# stack is new, so upgrades go through a release. The speech model is not part
+# of the package: faster-whisper loads it from the Hugging Face cache (see
+# VoiceSettings).
+voice = [
+    "faster-whisper==1.2.1",
+    "sounddevice==0.5.6",
+]
 dev = [
     "pytest>=7.4",
     "pytest-qt>=4.4",

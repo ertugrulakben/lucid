@@ -129,3 +129,25 @@ tray-persist-on-body =
         [one] screenshot.persist is on, so every captured screen is saved as a PNG for { $hours } hour. Set it to false in settings.yaml to stop; it is off by default since 0.6.2.
        *[other] screenshot.persist is on, so every captured screen is saved as a PNG for { $hours } hours. Set it to false in settings.yaml to stop; it is off by default since 0.6.2.
     }
+tray-tooltip-listening = Microphone on (voice mode; { $shortcut } turns it off)
+
+# Voice mode
+voice-button = 🎙
+voice-button-tooltip = Hold and speak (or { $shortcut } in the prompt); on release the text lands in the prompt, Enter sends it.
+voice-button-tooltip-continuous = Voice mode on/off ({ $shortcut }). While on, every sentence is sent when you pause.
+voice-user-label = You (voice)
+voice-disabled = Voice input is off. Set voice.enabled: true in settings.yaml.
+voice-missing-extra = Voice input needs the voice extra: uv sync --extra voice
+voice-engine-unknown = Unknown voice.engine; only faster-whisper is supported.
+voice-status-listening = Listening… release to turn it into text.
+voice-status-transcribing = Turning speech into text…
+voice-status-on = Listening: speak, pause, it is sent. "stop" stops the task; { $shortcut } or Esc twice turns listening off.
+voice-too-short = Too short; hold the button while you speak.
+voice-no-speech = No speech heard.
+voice-model-missing = The speech model is not on this computer. Download it once (docs/voice.md) or set voice.allow_download: true.
+voice-mic-error = The microphone could not be opened.
+voice-stt-error = Speech could not be turned into text; listening is off.
+voice-idle-off = Listening turned off after a quiet period (voice.idle_off_minutes).
+voice-esc-off = Esc twice: listening and the running task stopped.
+voice-no-tts-voice = No system voice for this language; the reply was not read aloud.
+voice-execute-needs-enter = Execute mode: what you said is in the prompt, press Enter to send it. (voice.auto_send_execute is off)
