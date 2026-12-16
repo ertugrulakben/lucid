@@ -21,6 +21,10 @@ All notable changes to Lucid are documented here. Format follows [Keep a Changel
   `openai_model`. No extra dependency: it streams over httpx and verifies TLS
   against the operating system's certificate store. Rejected-key messages are
   shown without any part of the key. Choose it in the Settings window too.
+- `lucid doctor` in `openai` mode checks the OpenAI key (same sources as the
+  provider) and that every model Lucid will ask for is listed by
+  `/v1/models`; a rejected key, an unlisted model or an unreachable server is
+  a failure with a one-line fix. The listing costs no tokens.
 
 ## [0.8.4] - 2026-12-16
 

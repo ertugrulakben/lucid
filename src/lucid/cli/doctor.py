@@ -103,6 +103,16 @@ def _check_api_key() -> tuple[str, str]:
         return OK, "backend=cli (uses Claude Code subscription)"
     if mode == "lm_studio":
         return OK, f"backend=lm_studio at {cfg.backend.lm_studio_url}"
+    if mode == "openai":
+        # Same source as the OpenAI provider: keyring, LUCID_OPENAI_API_KEY, secrets_env_file.
+        from lucid.config.secrets import OPENAI_KEY, get_secret
+
+        if get_secret(OPENAI_KEY):
+            return (
+                OK,
+                "OpenAI API key configured (keyring, LUCID_OPENAI_API_KEY or secrets_env_file)",
+            )
+        return FAIL, "no OpenAI API key configured (set LUCID_OPENAI_API_KEY or secrets_env_file)"
     if mode == "api":
         # Mirror the Anthropic client: keyring, LUCID_ANTHROPIC_API_KEY, then secrets_env_file.
         from lucid.config.secrets import ANTHROPIC_KEY, get_secret
@@ -167,6 +177,8 @@ def _check_model() -> tuple[str, str]:
     model = cfg.execute_model or cfg.model
     if not model:
         return FAIL, "no model configured"
+    if cfg.backend.mode == "openai":
+        return _check_openai_model(cfg)
     if cfg.backend.mode in ("cli", "lm_studio"):
         return OK, f"backend={cfg.backend.mode}; model resolution deferred to backend"
     # Third-party / plugin backends manage their own model checks.
@@ -218,6 +230,54 @@ def _model_probe_failure(model: str, exc: Exception) -> str:
             "fix: set `execute_model` in settings.yaml to a current model"
         )
     return f"could not verify model `{model}` ({kind}); fix: check the network, then run `lucid doctor` again"
+
+
+def _check_openai_model(cfg: Any) -> tuple[str, str]:
+    """The OpenAI models Lucid will ask for must be listed by ``/v1/models``.
+
+    A listing call costs nothing and needs no completion. Claude names in
+    ``model`` / ``execute_model`` resolve to ``backend.openai_model``, the same
+    way the provider resolves them.
+    """
+    from lucid.backend.openai_backend import (
+        DEFAULT_MODEL,
+        OPENAI_URL,
+        OpenAIModelsError,
+        list_models,
+        resolve_model,
+    )
+    from lucid.config.secrets import OPENAI_KEY, get_secret
+
+    backend = cfg.backend
+    default = getattr(backend, "openai_model", "") or DEFAULT_MODEL
+    wanted = sorted({resolve_model(cfg.execute_model, default), resolve_model(cfg.model, default)})
+    if not get_secret(OPENAI_KEY):
+        return WARN, "skipping model check (no OpenAI API key configured)"
+    url = (getattr(backend, "openai_url", "") or OPENAI_URL).rstrip("/")
+    try:
+        listed = set(list_models(url))
+    except OpenAIModelsError as exc:
+        if exc.status in (401, 403):
+            return (
+                FAIL,
+                f"OpenAI API key rejected (HTTP {exc.status}); fix: set LUCID_OPENAI_API_KEY "
+                "or the OPENAI_API_KEY variable in secrets_env_file to a valid key",
+            )
+        return FAIL, f"{exc}; fix: check backend.openai_url, then run `lucid doctor` again"
+    except Exception as exc:
+        return (
+            FAIL,
+            f"could not reach {url}/models ({type(exc).__name__}); "
+            "fix: check the network, then run `lucid doctor` again",
+        )
+    missing = [m for m in wanted if m not in listed]
+    if missing:
+        return (
+            FAIL,
+            f"model `{missing[0]}` is not listed by {url}/models; "
+            "fix: set backend.openai_model to a listed model",
+        )
+    return OK, f"model `{'`, `'.join(wanted)}` is listed by {url}/models"
 
 
 __all__ = ["run_doctor"]

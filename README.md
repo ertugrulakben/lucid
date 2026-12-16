@@ -66,7 +66,7 @@ Already keep your keys in a dotenv file? Set `secrets_env_file` in `data/setting
 
 Prefer zero API cost? Lucid also supports the Claude Code CLI as a backend - set `backend.mode: cli` in `data/settings.yaml` and every Answer/Teach request goes through your existing Claude subscription.
 
-Using OpenAI instead? Set `backend.mode: openai`. The key comes from `LUCID_OPENAI_API_KEY` or, with `secrets_env_file`, from `OPENAI_API_KEY`; the model is `backend.openai_model` (default `gpt-6.1-terra`), and Claude model names elsewhere in the settings fall back to it.
+Using OpenAI instead? Set `backend.mode: openai`. The key comes from `LUCID_OPENAI_API_KEY` or, with `secrets_env_file`, from `OPENAI_API_KEY`; the model is `backend.openai_model` (default `gpt-6.1-terra`), and Claude model names elsewhere in the settings fall back to it. `uv run lucid doctor` checks the key and that the model is listed by `/v1/models`.
 
 ### 3. Run
 

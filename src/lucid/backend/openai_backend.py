@@ -278,6 +278,41 @@ class _FatalOpenAIError(Exception):
     """Bad key, bad request, unknown model: retrying will not help."""
 
 
+class OpenAIModelsError(Exception):
+    """``/models`` answered with an error status (text already redacted)."""
+
+    def __init__(self, message: str, status: int) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def list_models(
+    base_url: str = OPENAI_URL,
+    *,
+    timeout: float = 15.0,
+    transport: httpx.BaseTransport | None = None,
+) -> list[str]:
+    """Model ids the key can use, from ``GET {base_url}/models``.
+
+    Used by ``lucid doctor``; the provider itself never calls it. Same key
+    source and TLS trust as the provider. Raises :class:`OpenAIModelsError`
+    on an error status, ``RuntimeError`` without a key, and httpx transport
+    errors when the server cannot be reached.
+    """
+    key = get_secret(OPENAI_KEY)
+    if not key:
+        raise RuntimeError("OpenAI API key is not set")
+    url = f"{(base_url or OPENAI_URL).rstrip('/')}/models"
+    with httpx.Client(
+        verify=ssl.create_default_context(), timeout=timeout, transport=transport
+    ) as client:
+        resp = client.get(url, headers={"Authorization": f"Bearer {key}"})
+    if resp.status_code != 200:
+        raise OpenAIModelsError(_redact(_error_text(resp), key), resp.status_code)
+    data = resp.json().get("data") or []
+    return sorted(str(item["id"]) for item in data if isinstance(item, dict) and item.get("id"))
+
+
 def to_openai_messages(messages: list[Message], system: str | None) -> list[dict[str, Any]]:
     """Translate Lucid's history into Chat Completions messages."""
     out: list[dict[str, Any]] = []
