@@ -104,12 +104,12 @@ def _check_api_key() -> tuple[str, str]:
     if mode == "lm_studio":
         return OK, f"backend=lm_studio at {cfg.backend.lm_studio_url}"
     if mode == "api":
-        # Mirror the Anthropic client: keyring first, then LUCID_ANTHROPIC_API_KEY.
+        # Mirror the Anthropic client: keyring, LUCID_ANTHROPIC_API_KEY, then secrets_env_file.
         from lucid.config.secrets import ANTHROPIC_KEY, get_secret
 
         if get_secret(ANTHROPIC_KEY):
-            return OK, "API key configured (keyring or LUCID_ANTHROPIC_API_KEY)"
-        return FAIL, "no API key configured (run `lucid setup`)"
+            return OK, "API key configured (keyring, LUCID_ANTHROPIC_API_KEY or secrets_env_file)"
+        return FAIL, "no API key configured (run `lucid setup` or set secrets_env_file)"
     return WARN, f"unknown backend mode: {mode}"
 
 
@@ -179,7 +179,7 @@ def _check_model() -> tuple[str, str]:
 
         from lucid.config.secrets import ANTHROPIC_KEY, get_secret
 
-        # Same source as the client and _check_api_key: keyring, then LUCID_ANTHROPIC_API_KEY.
+        # Same source as the client and _check_api_key (keyring, environment, secrets_env_file).
         api_key = get_secret(ANTHROPIC_KEY)
         if not api_key:
             return WARN, "skipping model probe (no API key configured)"

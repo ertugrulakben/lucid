@@ -25,7 +25,10 @@ when someone else is talking. See [voice.md](voice.md).
 
 ## Never transmitted
 
-- API keys (stored in the OS keyring; never included in prompts or logs).
+- API keys (stored in the OS keyring; never included in prompts or logs). A
+  key can also come from an environment variable or, with `secrets_env_file`,
+  from one named variable in a dotenv file you keep; Lucid reads only that
+  variable, never writes to the file and never copies or logs the value.
 - Contents of password fields read from the screen: the accessibility tree
   carries names and roles, never field values, and password fields show
   masked characters. A password you write into your prompt is sent with the

@@ -57,8 +57,8 @@ class AnthropicProvider(LLMProvider):
             api_key = get_secret(ANTHROPIC_KEY)
             if not api_key:
                 raise RuntimeError(
-                    "Anthropic API key is not set. Run `lucid setup` or set "
-                    "LUCID_ANTHROPIC_API_KEY."
+                    "Anthropic API key is not set. Run `lucid setup`, set "
+                    "LUCID_ANTHROPIC_API_KEY, or set secrets_env_file in settings.yaml."
                 )
             self._client = Anthropic(api_key=api_key)
         return self._client

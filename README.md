@@ -62,6 +62,8 @@ Store your Anthropic API key once in the OS keyring (never in plain text):
 uv run lucid setup
 ```
 
+Already keep your keys in a dotenv file? Set `secrets_env_file` in `data/settings.yaml` to its path: when the keyring and `LUCID_ANTHROPIC_API_KEY` are empty, Lucid reads `ANTHROPIC_API_KEY` from it, and nothing else (rename the variable with `secrets_env_names: {anthropic_api_key: MY_NAME}`).
+
 Prefer zero API cost? Lucid also supports the Claude Code CLI as a backend - set `backend.mode: cli` in `data/settings.yaml` and every Answer/Teach request goes through your existing Claude subscription.
 
 ### 3. Run
@@ -264,6 +266,7 @@ model: "claude-sonnet-5-5"        # Answer ("claude-opus-5-5" for harder questio
 execute_model: "claude-sonnet-5-5" # Execute
 capture_a11y: true
 auto_undo_on_stop: false          # Ctrl+Z when you stop an Execute task (see Safety)
+secrets_env_file: ""              # dotenv file to read a missing API key from (only that variable)
 
 backend:
   mode: "api"                      # or "cli" (uses your Claude Code subscription)

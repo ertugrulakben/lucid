@@ -325,6 +325,12 @@ class Settings(BaseModel):
     # name -> executable, document, folder or protocol (``obsidian:``). The
     # target is opened with the Windows shell, without arguments.
     apps: dict[str, str] = Field(default_factory=dict)
+    # A dotenv file you already keep (one NAME=value per line), read only when neither
+    # the OS keyring nor LUCID_ANTHROPIC_API_KEY / LUCID_OPENAI_API_KEY has the key.
+    # Only the variable named for that key is read: ANTHROPIC_API_KEY, OPENAI_API_KEY,
+    # or the name given in ``secrets_env_names`` (key -> variable). Empty: not used.
+    secrets_env_file: str = ""
+    secrets_env_names: dict[str, str] = Field(default_factory=dict)
 
     screenshot: ScreenshotSettings = ScreenshotSettings()
     safety: SafetySettings = SafetySettings()

@@ -2,6 +2,17 @@
 
 All notable changes to Lucid are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `secrets_env_file` in `settings.yaml`: when neither the OS keyring nor
+  `LUCID_ANTHROPIC_API_KEY` / `LUCID_OPENAI_API_KEY` holds a key, Lucid reads
+  it from a dotenv file you already keep. Only the variable named for that key
+  is read (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or the name set in
+  `secrets_env_names`); the file is never written, and the value is not copied
+  or logged. Lucid then finds its key however it was started.
+
 ## [0.8.4] - 2026-12-16
 
 ### Added
