@@ -25,6 +25,7 @@ prompt and you press Enter yourself.
   button. A sentence that merely contains the word ("stop the music") is a new
   instruction. A very quick one-syllable "dur" can be too short to be picked up;
   "durdur" and "iptal" are recognized more reliably, and Esc twice always works.
+  A spoken stop never sends the `auto_undo_on_stop` Ctrl+Z; Esc twice does.
 - **Change course.** Any other sentence replaces the task that is running,
   the same way a typed prompt does.
 - **Execute mode waits for Enter.** In Execute mode a spoken sentence is put in

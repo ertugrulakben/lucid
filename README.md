@@ -214,7 +214,7 @@ servers:
 - Voice mode cannot confirm a risky action unless `voice.confirm_by_voice` is on, and then only once; a spoken "no" or "stop" always denies. Spoken Execute requests wait for Enter unless `voice.auto_send_execute` is on.
 - Dry run (`--dry-run`, `executor.dry_run`) reports actions without sending them.
 - `open_app` starts only apps and folders from a fixed table plus your own `apps` setting, never a command line.
-- `auto_undo_on_stop` is meant to send Ctrl+Z to the foreground window when you press Stop; in 0.8.1 the setting is not read, so it has no effect.
+- `auto_undo_on_stop` (off by default) sends Ctrl+Z once to the foreground window when you stop a running Execute task with the Stop button or Esc twice (while voice listening is on). A spoken stop never undoes, and nothing is sent when no task is running. With the Stop button, if Lucid's own window is in front the undo is skipped; Esc twice, while voice listening is on, is the way that always works. Without voice listening the Stop button is the only way, and it skips the undo when Lucid's own window is in front.
 - Scheduled tasks pass through the same safety stack; destructive prompts are auto-denied in headless context by default.
 
 ---
@@ -263,7 +263,7 @@ provider: "anthropic"
 model: "claude-opus-4-7"          # Answer
 execute_model: "claude-sonnet-4-6" # Execute (faster + cheaper)
 capture_a11y: true
-auto_undo_on_stop: false          # no effect in 0.8.1 (see Safety)
+auto_undo_on_stop: false          # Ctrl+Z when you stop an Execute task (see Safety)
 
 backend:
   mode: "api"                      # or "cli" (uses your Claude Code subscription)
