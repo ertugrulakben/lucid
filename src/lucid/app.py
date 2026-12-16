@@ -183,23 +183,40 @@ class AppController(QObject):
 
     @Slot()
     def _on_stop(self) -> None:
-        log.info("User pressed Stop")
+        self._stop_run("button")
+
+    def _stop_run(self, source: str) -> None:
+        """Stop the running task. ``source`` is "button", "esc" or "voice"."""
+        log.info("Stop (%s)", source)
+        was_execute = self.router.is_busy() and self.router.active_mode is Mode.EXECUTE
         self.router.cancel()
         self.overlay.set_running(False)
         self.overlay.setProperty("keep_open", False)
         self._set_tray_tooltip()
-        # Safety net: if the user stopped mid-typing into their own document,
-        # we can undo the last edit so Lucid doesn't leave half-written text
-        # behind. Opt-in via settings.executor.auto_undo_on_stop.
-        if getattr(self.settings.executor, "auto_undo_on_stop", False):
-            try:
-                import pyautogui
+        # Safety net: if Lucid was typing into the user's document, undo the
+        # last edit so no half-written text is left behind. Opt-in via the
+        # top-level settings.auto_undo_on_stop. A spoken stop never undoes:
+        # room audio must not edit the user's document.
+        if not (self.settings.auto_undo_on_stop and was_execute and source != "voice"):
+            return
+        import os
 
-                pyautogui.hotkey("ctrl", "z")
-                log.info("auto_undo_on_stop: sent Ctrl+Z to active window")
-                self.overlay.append_result("\n[auto-undo] Ctrl+Z sent to the active window.\n")
-            except Exception as exc:
-                log.warning("auto_undo_on_stop failed: %s", exc)
+        pid = _foreground_pid()
+        if pid is None or pid == os.getpid():
+            # Ctrl+Z would land in Lucid's own window (or nowhere known).
+            log.info("auto_undo_on_stop: skipped, no other app's window in front")
+            self.overlay.append_result(
+                "\n[auto-undo] skipped: no other app's window was in front.\n"
+            )
+            return
+        try:
+            import pyautogui
+
+            pyautogui.hotkey("ctrl", "z")
+            log.info("auto_undo_on_stop: sent Ctrl+Z to active window")
+            self.overlay.append_result("\n[auto-undo] Ctrl+Z sent to the active window.\n")
+        except Exception as exc:
+            log.warning("auto_undo_on_stop failed: %s", exc)
 
     @Slot(str)
     def _on_stream_done(self, mode_name: str) -> None:
@@ -241,7 +258,7 @@ class AppController(QObject):
                 broker.answer_open_dialog(allow=False)
                 log.info("voice: confirmation denied by voice")
                 if intents.is_stop(text) and self.router.is_busy():
-                    self._on_stop()
+                    self._stop_run("voice")
             elif self.overlay.voice.confirm_by_voice and intents.is_confirm(text):
                 broker.answer_open_dialog(allow=True)
                 log.info("voice: confirmation allowed once by voice")
@@ -252,7 +269,7 @@ class AppController(QObject):
             self.overlay.note_spoken_command(text)
             self.overlay.voice.stop_speaking()
             if self.router.is_busy():
-                self._on_stop()
+                self._stop_run("voice")
             return
         if not self.overlay.isVisible():
             self._present_overlay()
@@ -277,7 +294,7 @@ class AppController(QObject):
         log.info("double Esc: voice off and task stopped")
         self.overlay.voice.stop_listening("voice-esc-off")
         if self.router.is_busy():
-            self._on_stop()
+            self._stop_run("esc")
 
     @Slot(str)
     def _on_run_workflow(self, slug: str) -> None:
@@ -478,6 +495,24 @@ def _listening_icon(base: QIcon) -> QIcon:
     painter.drawEllipse(size - 15, size - 15, 13, 13)
     painter.end()
     return QIcon(pixmap)
+
+
+def _foreground_pid() -> int | None:
+    """Process id that owns the foreground window; None when it cannot be told."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import win32gui  # type: ignore[import-not-found]
+        import win32process  # type: ignore[import-not-found]
+
+        hwnd = win32gui.GetForegroundWindow()
+        if not hwnd:
+            return None
+        _thread, pid = win32process.GetWindowThreadProcessId(hwnd)
+        return int(pid)
+    except Exception as exc:
+        log.warning("auto_undo_on_stop: foreground window unknown (%s)", type(exc).__name__)
+        return None
 
 
 def _detach_flags() -> int:

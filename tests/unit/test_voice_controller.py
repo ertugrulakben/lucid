@@ -510,7 +510,7 @@ def _controller(busy=False, teach=False, visible=True, confirm_by_voice=False):
     ctrl = types.SimpleNamespace(
         router=_Router(busy=busy, teach=teach),
         overlay=overlay,
-        _on_stop=lambda: calls.append(("stop",)),
+        _stop_run=lambda source: calls.append(("stop", source)),
         _present_overlay=lambda: calls.append(("present",)),
     )
     return ctrl, calls
@@ -548,7 +548,7 @@ def test_the_overlay_is_brought_up_when_hidden(broker) -> None:
 def test_a_stop_word_presses_stop_while_busy(broker) -> None:
     ctrl, calls = _controller(busy=True)
     _heard(ctrl, "Dur!")
-    assert ("stop",) in calls
+    assert ("stop", "voice") in calls
     assert ("note", "Dur!") in calls
     assert not any(c[0] == "submit" for c in calls)
 
@@ -556,7 +556,7 @@ def test_a_stop_word_presses_stop_while_busy(broker) -> None:
 def test_a_stop_word_when_idle_only_silences(broker) -> None:
     ctrl, calls = _controller(busy=False)
     _heard(ctrl, "iptal")
-    assert ("stop",) not in calls
+    assert not any(c[0] == "stop" for c in calls)
     assert ("hush",) in calls
 
 
@@ -589,7 +589,7 @@ def test_stop_word_denies_the_dialog_and_stops_the_run(broker) -> None:
     ctrl, calls = _controller(busy=True)
     _heard(ctrl, "durdur")
     assert fake.answers == [False]
-    assert calls == [("stop",)]
+    assert calls == [("stop", "voice")]
 
 
 def test_confirm_by_voice_allows_once_when_turned_on(broker) -> None:
@@ -606,4 +606,4 @@ def test_double_esc_turns_listening_off_and_stops_the_run() -> None:
 
     ctrl, calls = _controller(busy=True)
     AppController._on_double_esc(ctrl)
-    assert calls == [("off", "voice-esc-off"), ("stop",)]
+    assert calls == [("off", "voice-esc-off"), ("stop", "esc")]
